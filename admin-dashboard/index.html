@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Super Admin Command Center | Property Network</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/css/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden-focusable">Skip to main content</a>
+
+  <div id="live-status" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast-container" class="toast-container position-fixed top-0 end-0 p-3" aria-live="polite"></div>
+
+  <!-- AUTHENTICATION GATE -->
+  <section id="login-view" class="auth-shell d-flex align-items-center justify-content-center min-vh-100 p-3">
+    <div class="card auth-card shadow-lg border-0">
+      <div class="card-body p-4 p-md-5">
+        <div class="d-flex align-items-center gap-3 mb-4">
+          <div class="brand-crest">PN</div>
+          <div>
+            <h1 class="h4 mb-0 fw-bold text-navy">Property Network</h1>
+            <p class="text-muted small mb-0">Super Admin &amp; Operations Command Center</p>
+          </div>
+        </div>
+
+        <form id="login-form" novalidate>
+          <div class="mb-3">
+            <label for="login-email" class="form-label fw-medium">Admin Email <span aria-hidden="true" class="text-danger">*</span></label>
+            <input type="email" id="login-email" name="identifier" class="form-control" autocomplete="username" required value="admin@propertynetwork.in">
+          </div>
+          <div class="mb-3">
+            <label for="login-password" class="form-label fw-medium">Password <span aria-hidden="true" class="text-danger">*</span></label>
+            <div class="input-group">
+              <input type="password" id="login-password" name="password" class="form-control" autocomplete="current-password" required value="Admin@1234">
+              <button type="button" id="toggle-pw-btn" class="btn btn-outline-secondary" aria-pressed="false" aria-label="Show password">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-navy w-100 py-2 fw-semibold">
+            Sign In to Command Center
+          </button>
+        </form>
+
+        <div id="twofa-panel" class="mt-4 pt-3 border-top d-none">
+          <h2 class="h6 fw-bold text-navy">Two-Factor Verification</h2>
+          <p class="small text-muted mb-2" id="twofa-hint">Enter the 6-digit verification code.</p>
+          <form id="twofa-form">
+            <div class="mb-3">
+              <label for="twofa-code" class="form-label">6-Digit OTP Code</label>
+              <input type="text" id="twofa-code" name="otpCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required>
+            </div>
+            <button type="submit" class="btn btn-gold w-100 fw-semibold">Verify &amp; Continue</button>
+          </form>
+        </div>
+
+        <div class="mt-4 pt-3 border-top">
+          <p class="small text-muted mb-2">Role Test Accounts (Password: <code>Admin@1234</code>):</p>
+          <div class="d-flex flex-wrap gap-1">
+            <button type="button" class="btn btn-sm btn-outline-secondary quick-role-btn" data-email="admin@propertynetwork.in">Super Admin</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary quick-role-btn" data-email="propmanager@propertynetwork.in">Property Mgr</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary quick-role-btn" data-email="finance@propertynetwork.in">Finance Mgr</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary quick-role-btn" data-email="brokermanager@propertynetwork.in">Broker Mgr</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN ADMIN SHELL -->
+  <div id="app-shell" class="app-shell d-none">
+    <header class="app-topbar navbar navbar-expand-lg px-3 px-lg-4 gap-3">
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" id="sidebar-toggle-btn" class="btn btn-sm btn-outline-light d-lg-none" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="app-sidebar">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <span class="brand-crest sm">PN</span>
+        <span class="fw-bold text-white tracking-tight">PROPERTY NETWORK</span>
+        <span class="badge bg-gold text-navy ms-1 d-none d-sm-inline fw-bold" id="current-role-badge">SUPER ADMIN</span>
+      </div>
+
+      <div class="topbar-search flex-grow-1 d-none d-md-block">
+        <label for="global-search-input" class="visually-hidden">Quick filter active table</label>
+        <input type="search" id="global-search-input" class="form-control form-control-sm" placeholder="Quick filter active view (press /)...">
+      </div>
+
+      <div class="ms-auto d-flex align-items-center gap-2 gap-md-3">
+        <button type="button" id="btn-toggle-2fa" class="btn btn-sm btn-outline-light">
+          <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>
+          <span id="label-2fa">2FA: Off</span>
+        </button>
+        <button type="button" id="btn-refresh-all" class="btn btn-sm btn-outline-light" aria-label="Refresh dashboard data">
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+        <div class="text-white small d-none d-xl-block text-end">
+          <div class="fw-semibold" id="admin-name-display">Admin</div>
+          <div class="text-white-50" style="font-size: 0.72rem;" id="admin-email-display"></div>
+        </div>
+        <button type="button" id="btn-logout" class="btn btn-sm btn-gold fw-semibold">Logout</button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside id="app-sidebar" class="app-sidebar">
+        <nav aria-label="Primary">
+          <ul class="nav flex-column gap-1 p-3" id="sidebar-nav">
+            <li class="nav-item"><button type="button" class="nav-link active" data-section="overview"><span><i class="bi bi-speedometer2 me-2" aria-hidden="true"></i>Executive Overview</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="properties"><span><i class="bi bi-buildings me-2" aria-hidden="true"></i>Properties &amp; Owners</span><span class="badge bg-gold text-navy d-none" id="badge-pending-props">0</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="brokers"><span><i class="bi bi-people me-2" aria-hidden="true"></i>Brokers &amp; Referrals</span><span class="badge bg-gold text-navy d-none" id="badge-pending-brokers">0</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="leads"><span><i class="bi bi-funnel me-2" aria-hidden="true"></i>Leads &amp; Enquiries</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="deals"><span><i class="bi bi-file-earmark-check me-2" aria-hidden="true"></i>Bookings &amp; Deals</span><span class="badge bg-gold text-navy d-none" id="badge-pending-bookings">0</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="commissions"><span><i class="bi bi-cash-coin me-2" aria-hidden="true"></i>Commissions &amp; Gifts</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="kyc"><span><i class="bi bi-person-vcard me-2" aria-hidden="true"></i>KYC Compliance</span><span class="badge bg-gold text-navy d-none" id="badge-pending-kyc">0</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="reports"><span><i class="bi bi-bar-chart-line me-2" aria-hidden="true"></i>Reports &amp; Exports</span></button></li>
+            <li class="nav-item"><button type="button" class="nav-link" data-section="audit"><span><i class="bi bi-journal-text me-2" aria-hidden="true"></i>Audit &amp; Access</span></button></li>
+          </ul>
+        </nav>
+      </aside>
+
+      <main id="main-content" class="app-main p-3 p-md-4" tabindex="-1">
+        <!-- SECTION: OVERVIEW -->
+        <section id="section-overview" class="dashboard-section">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+            <div>
+              <h1 class="h3 fw-bold text-navy mb-1">Executive Operations Overview</h1>
+              <p class="text-muted mb-0 small">Real-time marketplace metrics, approval queues, brokerage pipeline, and revenue analytics.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-navy btn-sm fw-semibold" id="btn-quick-add-prop"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Property</button>
+              <button type="button" class="btn btn-gold btn-sm fw-semibold" id="btn-quick-add-broker"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Create Broker</button>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-4" id="kpi-grid"></div>
+
+          <!-- Charts & Attention Needed Queue -->
+          <div class="row g-3 mb-4">
+            <div class="col-lg-4">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-pie-chart-fill text-gold me-2" aria-hidden="true"></i>Inventory Breakdown</h2>
+                </div>
+                <div class="card-body d-flex align-items-center justify-content-center" style="min-height: 240px;">
+                  <canvas id="chart-inventory" aria-label="Property inventory distribution chart"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-bar-chart-fill text-gold me-2" aria-hidden="true"></i>Commission &amp; Revenue Pool</h2>
+                </div>
+                <div class="card-body d-flex align-items-center justify-content-center" style="min-height: 240px;">
+                  <canvas id="chart-financials" aria-label="Commission and revenue breakdown chart"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-lightning-charge-fill text-gold me-2" aria-hidden="true"></i>Action Queue (Approvals Needed)</h2>
+                </div>
+                <div class="card-body d-grid gap-2 align-content-start" id="overview-action-queue"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-lg-7">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 fw-bold text-navy mb-0">Recent Transactions &amp; Pipeline</h2>
+                </div>
+                <div class="card-body p-0">
+                  <div tabindex="0" role="region" aria-labelledby="overview-txn-cap" class="table-wrapper">
+                    <table class="table table-hover align-middle mb-0">
+                      <caption id="overview-txn-cap" class="visually-hidden">Recent property deals and transaction stages</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Deal ID</th>
+                          <th scope="col">Property</th>
+                          <th scope="col">Broker</th>
+                          <th scope="col">Price</th>
+                          <th scope="col">Stage</th>
+                        </tr>
+                      </thead>
+                      <tbody id="overview-txns-body"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-5">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white border-bottom py-3">
+                  <h2 class="h6 fw-bold text-navy mb-0">Live Activity Notifications</h2>
+                </div>
+                <div class="card-body" id="overview-notifications" style="max-height: 340px; overflow-y: auto;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: PROPERTIES & OWNERS -->
+        <section id="section-properties" class="dashboard-section d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h1 class="h3 fw-bold text-navy mb-1">Property Inventory &amp; Pricing Controls</h1>
+              <p class="text-muted small mb-0">Manage verified listings, private owner records, base pricing, commission rules, and audit history.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-open-owner-modal">Add Owner</button>
+              <button type="button" class="btn btn-navy btn-sm fw-semibold" id="btn-open-prop-modal"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Property</button>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mb-3" id="prop-status-filters">
+            <button type="button" class="pn-filter-pill active" data-prop-filter="all">All</button>
+            <button type="button" class="pn-filter-pill" data-prop-filter="active">Active</button>
+            <button type="button" class="pn-filter-pill" data-prop-filter="pending_verification">Pending Verification</button>
+            <button type="button" class="pn-filter-pill" data-prop-filter="reserved">Reserved</button>
+            <button type="button" class="pn-filter-pill" data-prop-filter="sold">Sold</button>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="prop-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="prop-table-cap" class="visually-hidden">All properties with public display price, broker base price, status, and actions</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Property</th>
+                      <th scope="col">Location</th>
+                      <th scope="col">Owner (Private)</th>
+                      <th scope="col">Display / Base Price</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Assigned Brokers</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="properties-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: BROKERS & REFERRALS -->
+        <section id="section-brokers" class="dashboard-section d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h1 class="h3 fw-bold text-navy mb-1">Brokers, Ranks &amp; 3-Level Referral Network</h1>
+              <p class="text-muted small mb-0">Admin-controlled onboarding, status governance, and approved 3-tier sales referral hierarchy.</p>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-open-referral-modal">Link Referral</button>
+              <button type="button" class="btn btn-navy btn-sm fw-semibold" id="btn-open-broker-modal"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Create Broker</button>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 mb-3" id="broker-status-filters">
+            <button type="button" class="pn-filter-pill active" data-brk-filter="all">All Brokers</button>
+            <button type="button" class="pn-filter-pill" data-brk-filter="active">Active</button>
+            <button type="button" class="pn-filter-pill" data-brk-filter="pending_approval">Pending Approval</button>
+            <button type="button" class="pn-filter-pill" data-brk-filter="suspended">Suspended</button>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Registered Brokers</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="brokers-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="brokers-table-cap" class="visually-hidden">Registered brokers and performance</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Broker</th>
+                      <th scope="col">Rank &amp; KYC</th>
+                      <th scope="col">Referrer</th>
+                      <th scope="col">Assigned / Closed</th>
+                      <th scope="col">Commission</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="brokers-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visual 3-Level Referral Chains -->
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-diagram-3-fill text-gold me-2" aria-hidden="true"></i>3-Level Referral Hierarchy Visualizer</h2></div>
+            <div class="card-body">
+              <div class="row g-3" id="referral-tree-visual"></div>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Referral Relationships (Max 3 Earning Levels)</h2></div>
+                <div class="card-body p-0">
+                  <div tabindex="0" role="region" aria-labelledby="ref-table-cap" class="table-wrapper">
+                    <table class="table table-sm align-middle mb-0">
+                      <caption id="ref-table-cap" class="visually-hidden">Broker referral hierarchy</caption>
+                      <thead><tr><th scope="col">Referrer</th><th scope="col">Referred Broker</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                      <tbody id="referrals-table-body"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Rank Tiers &amp; Bonus Configuration</h2></div>
+                <div class="card-body p-0">
+                  <div tabindex="0" role="region" aria-labelledby="ranks-table-cap" class="table-wrapper">
+                    <table class="table table-sm align-middle mb-0">
+                      <caption id="ranks-table-cap" class="visually-hidden">Broker ranks configuration</caption>
+                      <thead><tr><th scope="col">Rank</th><th scope="col">Min Deals</th><th scope="col">Min Volume</th><th scope="col">Bonus %</th><th scope="col">Gift Rule</th></tr></thead>
+                      <tbody id="ranks-table-body"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: LEADS & ENQUIRIES -->
+        <section id="section-leads" class="dashboard-section d-none">
+          <div class="mb-3">
+            <h1 class="h3 fw-bold text-navy mb-1">Leads &amp; Buyer Enquiries</h1>
+            <p class="text-muted small mb-0">Track buyer enquiries, broker lead assignments, and follow-up pipeline.</p>
+          </div>
+          <div class="card border-0 shadow-sm">
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="leads-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="leads-table-cap" class="visually-hidden">Buyer leads and assigned brokers</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Lead ID</th>
+                      <th scope="col">Buyer</th>
+                      <th scope="col">Property</th>
+                      <th scope="col">Assigned Broker</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Reassign</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leads-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: BOOKINGS & DEALS -->
+        <section id="section-deals" class="dashboard-section d-none">
+          <div class="mb-3">
+            <h1 class="h3 fw-bold text-navy mb-1">Booking Verification &amp; 11-Stage Deal Tracking</h1>
+            <p class="text-muted small mb-0">Verify booking requests, confirm token payments, verify registry evidence, and trigger commission ledgers.</p>
+          </div>
+
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Booking Requests</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="bookings-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="bookings-table-cap" class="visually-hidden">Booking requests awaiting verification</caption>
+                  <thead>
+                    <tr><th scope="col">Booking ID</th><th scope="col">Property</th><th scope="col">Buyer</th><th scope="col">Broker</th><th scope="col">Agreed Price</th><th scope="col">Token</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+                  </thead>
+                  <tbody id="bookings-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Active &amp; Completed Transactions</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="txns-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="txns-table-cap" class="visually-hidden">Transactions pipeline</caption>
+                  <thead>
+                    <tr><th scope="col">Txn ID</th><th scope="col">Property</th><th scope="col">Buyer</th><th scope="col">Broker</th><th scope="col">Sale Price</th><th scope="col">Stage</th><th scope="col">Evidence</th><th scope="col">Advance Stage</th></tr>
+                  </thead>
+                  <tbody id="transactions-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: COMMISSIONS & GIFTS -->
+        <section id="section-commissions" class="dashboard-section d-none">
+          <div class="mb-3">
+            <h1 class="h3 fw-bold text-navy mb-1">Commission Ledger, Referral Payouts &amp; Gifts</h1>
+            <p class="text-muted small mb-0">Auditable separation of gross difference, commission pool, direct broker payout, 3-level referrals, company revenue, and TDS.</p>
+          </div>
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Commission Ledger</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="comm-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="comm-table-cap" class="visually-hidden">Commission ledger entries</caption>
+                  <thead>
+                    <tr><th scope="col">Txn ID</th><th scope="col">Broker</th><th scope="col">Gross Diff</th><th scope="col">Pool</th><th scope="col">Direct Net</th><th scope="col">Referrals</th><th scope="col">Company Rev</th><th scope="col">Status</th><th scope="col">Actions</th></tr>
+                  </thead>
+                  <tbody id="commissions-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Gift Reward Eligibility</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="gifts-table-cap" class="table-wrapper">
+                <table class="table table-sm align-middle mb-0">
+                  <caption id="gifts-table-cap" class="visually-hidden">Broker gift rewards</caption>
+                  <thead><tr><th scope="col">Broker</th><th scope="col">Gift</th><th scope="col">Est. Value</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                  <tbody id="gifts-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: KYC COMPLIANCE -->
+        <section id="section-kyc" class="dashboard-section d-none">
+          <div class="mb-3">
+            <h1 class="h3 fw-bold text-navy mb-1">KYC &amp; Compliance Vault</h1>
+            <p class="text-muted small mb-0">Encrypted buyer and broker verification documents with consent &amp; retention tracking.</p>
+          </div>
+          <div class="card border-0 shadow-sm">
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="kyc-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="kyc-table-cap" class="visually-hidden">Submitted KYC documents</caption>
+                  <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Document Type</th><th scope="col">Masked No.</th><th scope="col">Retention Until</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                  <tbody id="kyc-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: REPORTS & EXPORTS -->
+        <section id="section-reports" class="dashboard-section d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h1 class="h3 fw-bold text-navy mb-1">Analytics Reports &amp; Exports</h1>
+              <p class="text-muted small mb-0">Permission-controlled operational and financial exports in PDF &amp; Excel.</p>
+            </div>
+          </div>
+          <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+              <form id="report-filter-form" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                  <label for="report-type-select" class="form-label fw-medium">Select Report</label>
+                  <select id="report-type-select" name="reportType" class="form-select">
+                    <option value="inventory">Property Inventory</option>
+                    <option value="property_enquiries">Property-wise Enquiries</option>
+                    <option value="broker_sales">Broker-wise Sales</option>
+                    <option value="city_performance">City-wise Performance</option>
+                    <option value="monthly_sales">Monthly Sales</option>
+                    <option value="commission_expenses">Commission Expenses</option>
+                    <option value="referral_payouts">Referral Payouts</option>
+                    <option value="pending_commissions">Pending Commissions</option>
+                    <option value="gift_liabilities">Gift Liabilities</option>
+                    <option value="lead_conversion">Lead Conversion Rates</option>
+                    <option value="transaction_history">Transaction History</option>
+                  </select>
+                </div>
+                <div class="col-md-7 d-flex flex-wrap gap-2">
+                  <button type="submit" class="btn btn-navy">Generate Preview</button>
+                  <button type="button" id="btn-export-pdf" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Export PDF</button>
+                  <button type="button" id="btn-export-xlsx" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Export Excel</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0" id="report-preview-title">Report Preview</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="report-preview-title" class="table-wrapper">
+                <table class="table table-sm table-striped mb-0" id="report-preview-table"></table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: AUDIT LOGS & ADMIN ACCESS -->
+        <section id="section-audit" class="dashboard-section d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+            <div>
+              <h1 class="h3 fw-bold text-navy mb-1">Audit Logs &amp; Admin Role Groups</h1>
+              <p class="text-muted small mb-0">Immutable activity logs and staff permission groups.</p>
+            </div>
+            <button type="button" class="btn btn-navy btn-sm fw-semibold" id="btn-open-admin-user-modal">Add Admin Staff</button>
+          </div>
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">System Audit Trail</h2></div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="audit-table-cap" class="table-wrapper">
+                <table class="table table-sm align-middle mb-0">
+                  <caption id="audit-table-cap" class="visually-hidden">Immutable audit logs</caption>
+                  <thead><tr><th scope="col">Timestamp</th><th scope="col">Actor</th><th scope="col">Role</th><th scope="col">Action</th><th scope="col">Entity</th><th scope="col">Reason</th></tr></thead>
+                  <tbody id="audit-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- NATIVE DIALOGS -->
+  <dialog id="dlg-add-property" aria-labelledby="dlg-prop-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-prop-title" class="h5 fw-bold text-navy mb-0">Add New Property</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-add-property" class="row g-3">
+      <div class="col-md-8"><label for="p-title" class="form-label">Property Title</label><input id="p-title" name="title" class="form-control" required></div>
+      <div class="col-md-4"><label for="p-cat" class="form-label">Category</label><select id="p-cat" name="category" class="form-select"><option value="residential_plot">Residential Plot</option><option value="flat_apartment">Flat / Apartment</option><option value="independent_house">Independent House</option><option value="commercial">Commercial</option></select></div>
+      <div class="col-12"><label for="p-desc" class="form-label">Description</label><textarea id="p-desc" name="description" class="form-control" rows="2" required></textarea></div>
+      <div class="col-md-3"><label for="p-state" class="form-label">State</label><input id="p-state" name="state" class="form-control" required value="Karnataka"></div>
+      <div class="col-md-3"><label for="p-city" class="form-label">City</label><input id="p-city" name="city" class="form-control" required value="Bengaluru"></div>
+      <div class="col-md-3"><label for="p-loc" class="form-label">Locality</label><input id="p-loc" name="locality" class="form-control" required></div>
+      <div class="col-md-3"><label for="p-pin" class="form-label">PIN Code</label><input id="p-pin" name="pinCode" class="form-control" required value="560066"></div>
+      <div class="col-md-6"><label for="p-approx" class="form-label">Approximate Location (Public)</label><input id="p-approx" name="approximateLocation" class="form-control" required></div>
+      <div class="col-md-6"><label for="p-plotno" class="form-label">Exact Plot / Flat No. (Hidden from Buyers)</label><input id="p-plotno" name="exactPlotNumber" class="form-control"></div>
+      <div class="col-md-3"><label for="p-pub-price" class="form-label">Display Price (₹)</label><input id="p-pub-price" name="publicDisplayPrice" type="number" class="form-control" required></div>
+      <div class="col-md-3"><label for="p-base-price" class="form-label">Broker Base Price (₹)</label><input id="p-base-price" name="brokerBasePrice" type="number" class="form-control" required></div>
+      <div class="col-md-3"><label for="p-min-price" class="form-label">Min Acceptable (₹)</label><input id="p-min-price" name="minAcceptablePrice" type="number" class="form-control" required></div>
+      <div class="col-md-3"><label for="p-status" class="form-label">Initial Status</label><select id="p-status" name="status" class="form-select"><option value="active">Active (Approved)</option><option value="pending_verification">Pending Verification</option><option value="draft">Draft</option></select></div>
+      <div class="col-md-6"><label for="p-owner" class="form-label">Property Owner (Private)</label><select id="p-owner" name="ownerId" class="form-select"></select></div>
+      <div class="col-md-6 d-flex align-items-end gap-3">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="p-featured" name="isFeatured"><label class="form-check-label" for="p-featured">Featured</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="p-neg" name="isNegotiable" checked><label class="form-check-label" for="p-neg">Negotiable</label></div>
+      </div>
+      <div class="col-12 d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Save Property</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-add-owner" aria-labelledby="dlg-owner-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-owner-title" class="h5 fw-bold text-navy mb-0">Add Property Owner (Private Vault)</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-add-owner" class="row g-3">
+      <div class="col-md-6"><label for="o-name" class="form-label">Full Name</label><input id="o-name" name="fullName" class="form-control" required></div>
+      <div class="col-md-6"><label for="o-phone" class="form-label">Phone</label><input id="o-phone" name="phone" class="form-control" required></div>
+      <div class="col-md-6"><label for="o-email" class="form-label">Email</label><input id="o-email" name="email" type="email" class="form-control"></div>
+      <div class="col-md-6"><label for="o-pan" class="form-label">PAN Number</label><input id="o-pan" name="panNumber" class="form-control"></div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Save Owner</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-pricing-commission" aria-labelledby="dlg-pc-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-pc-title" class="h5 fw-bold text-navy mb-0">Update Pricing &amp; Commission Rule</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-pricing-commission" class="row g-3">
+      <input type="hidden" id="pc-prop-id" name="propertyId">
+      <div class="col-md-4"><label for="pc-pub" class="form-label">Display Price (₹)</label><input id="pc-pub" name="publicDisplayPrice" type="number" class="form-control" required></div>
+      <div class="col-md-4"><label for="pc-base" class="form-label">Broker Base Price (₹)</label><input id="pc-base" name="brokerBasePrice" type="number" class="form-control" required></div>
+      <div class="col-md-4"><label for="pc-min" class="form-label">Min Acceptable (₹)</label><input id="pc-min" name="minAcceptablePrice" type="number" class="form-control" required></div>
+      <div class="col-md-3"><label for="pc-l1" class="form-label">Direct Broker %</label><input id="pc-l1" name="directBrokerSharePct" type="number" class="form-control" value="70" required></div>
+      <div class="col-md-3"><label for="pc-l2" class="form-label">Level 2 Ref %</label><input id="pc-l2" name="level2ReferrerSharePct" type="number" class="form-control" value="15" required></div>
+      <div class="col-md-3"><label for="pc-l3" class="form-label">Level 3 Ref %</label><input id="pc-l3" name="level3ReferrerSharePct" type="number" class="form-control" value="5" required></div>
+      <div class="col-md-3"><label for="pc-comp" class="form-label">Company %</label><input id="pc-comp" name="companyReservePct" type="number" class="form-control" value="10" required></div>
+      <div class="col-12"><label for="pc-reason" class="form-label">Audit Reason (Mandatory)</label><input id="pc-reason" name="reason" class="form-control" required placeholder="e.g., Q4 pricing revision approved by Director"></div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Save Audited Update</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-price-history" aria-labelledby="dlg-ph-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-ph-title" class="h5 fw-bold text-navy mb-0">Audited Price &amp; Commission History</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <div id="price-history-body" class="small"></div>
+  </dialog>
+
+  <dialog id="dlg-comm-breakdown" aria-labelledby="dlg-cb-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-cb-title" class="h5 fw-bold text-navy mb-0">Transparent Commission &amp; Referral Breakdown</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <div id="comm-breakdown-body"></div>
+  </dialog>
+
+  <dialog id="dlg-assign-broker" aria-labelledby="dlg-assign-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-assign-title" class="h5 fw-bold text-navy mb-0">Assign Broker to Property</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-assign-broker" class="row g-3">
+      <input type="hidden" id="ab-prop-id" name="propertyId">
+      <div class="col-12"><label for="ab-broker" class="form-label">Select Active Broker</label><select id="ab-broker" name="brokerId" class="form-select" required></select></div>
+      <div class="col-12">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="ab-owner" name="canViewOwnerDetails"><label class="form-check-label" for="ab-owner">Authorize Owner Contact Visibility</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="ab-docs" name="canViewDocuments" checked><label class="form-check-label" for="ab-docs">Authorize Property Documents</label></div>
+      </div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Assign Broker</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-add-broker" aria-labelledby="dlg-broker-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-broker-title" class="h5 fw-bold text-navy mb-0">Create Broker Account</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-add-broker" class="row g-3">
+      <div class="col-md-6"><label for="b-name" class="form-label">Full Name</label><input id="b-name" name="fullName" class="form-control" required></div>
+      <div class="col-md-6"><label for="b-user" class="form-label">Username</label><input id="b-user" name="username" class="form-control" required></div>
+      <div class="col-md-6"><label for="b-email" class="form-label">Email</label><input id="b-email" name="email" type="email" class="form-control" required></div>
+      <div class="col-md-6"><label for="b-phone" class="form-label">Phone</label><input id="b-phone" name="phone" class="form-control" required></div>
+      <div class="col-md-6"><label for="b-pass" class="form-label">Temporary Password</label><input id="b-pass" name="temporaryPassword" class="form-control" required value="TempBroker@123"></div>
+      <div class="col-md-6"><label for="b-ref" class="form-label">Referrer Broker (Optional)</label><select id="b-ref" name="referrerBrokerId" class="form-select"></select></div>
+      <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="b-app-ref" name="approveReferralImmediately" checked><label class="form-check-label" for="b-app-ref">Approve Referral Relationship Immediately</label></div></div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Create Broker</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-link-referral" aria-labelledby="dlg-ref-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-ref-title" class="h5 fw-bold text-navy mb-0">Link Broker Referral (Admin Controlled)</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-link-referral" class="row g-3">
+      <div class="col-md-6"><label for="r-parent" class="form-label">Referrer Broker</label><select id="r-parent" name="referrerBrokerId" class="form-select" required></select></div>
+      <div class="col-md-6"><label for="r-child" class="form-label">Referred Broker</label><select id="r-child" name="referredBrokerId" class="form-select" required></select></div>
+      <div class="col-12"><label for="r-notes" class="form-label">Notes</label><input id="r-notes" name="notes" class="form-control" placeholder="Verified referral hierarchy link"></div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Create &amp; Approve Link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-add-admin" aria-labelledby="dlg-adm-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-adm-title" class="h5 fw-bold text-navy mb-0">Create Admin Staff Account</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-add-admin" class="row g-3">
+      <div class="col-md-6"><label for="a-name" class="form-label">Full Name</label><input id="a-name" name="fullName" class="form-control" required></div>
+      <div class="col-md-6"><label for="a-email" class="form-label">Email</label><input id="a-email" name="email" type="email" class="form-control" required></div>
+      <div class="col-md-6"><label for="a-phone" class="form-label">Phone</label><input id="a-phone" name="phone" class="form-control" required></div>
+      <div class="col-md-6"><label for="a-pass" class="form-label">Password</label><input id="a-pass" name="password" type="password" class="form-control" required></div>
+      <div class="col-md-6"><label for="a-group" class="form-label">Permission Group</label><select id="a-group" name="permissionGroup" class="form-select"><option value="property_manager">Property Manager</option><option value="finance_manager">Finance Manager</option><option value="broker_manager">Broker Manager</option><option value="super_admin">Super Admin</option></select></div>
+      <div class="col-md-6"><label for="a-dept" class="form-label">Department</label><input id="a-dept" name="department" class="form-control" value="Operations"></div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-navy">Create Staff</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script type="module" src="/admin/js/app.js"></script>
+</body>
+</html>
