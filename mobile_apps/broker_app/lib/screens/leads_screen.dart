@@ -41,7 +41,9 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       _error = null;
     });
     try {
-      final path = _filterStatus == null ? '/leads/broker' : '/leads/broker?status=$_filterStatus';
+      final path = _filterStatus == null
+          ? '/leads/broker'
+          : '/leads/broker?status=$_filterStatus';
       final data = await widget.api.get(path) as List<dynamic>;
       if (!mounted) return;
       setState(() => _leads = data);
@@ -61,14 +63,23 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 'Add Follow-Up (${lead['lead_code']})',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: BrokerTheme.navy),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: BrokerTheme.navy,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -79,7 +90,9 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: reqCtrl,
-                decoration: const InputDecoration(labelText: 'Customer Requirements (Optional)'),
+                decoration: const InputDecoration(
+                  labelText: 'Customer Requirements (Optional)',
+                ),
               ),
               const SizedBox(height: 10),
               InkWell(
@@ -102,15 +115,28 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.alarm, size: 18, color: BrokerTheme.navy),
+                      const Icon(
+                        Icons.alarm,
+                        size: 18,
+                        color: BrokerTheme.navy,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Reminder: ${reminder.day}/${reminder.month}/${reminder.year}',
-                          style: const TextStyle(fontWeight: FontWeight.w600, color: BrokerTheme.navy),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: BrokerTheme.navy,
+                          ),
                         ),
                       ),
-                      const Text('Change', style: TextStyle(fontWeight: FontWeight.w700, color: BrokerTheme.navy)),
+                      const Text(
+                        'Change',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: BrokerTheme.navy,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -133,11 +159,15 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       await widget.api.post('/leads/${lead['id']}/followups', {
         'note': noteCtrl.text.trim(),
         'reminderAt': reminder.toUtc().toIso8601String(),
-        if (reqCtrl.text.trim().isNotEmpty) 'customerRequirements': {'notes': reqCtrl.text.trim()},
+        if (reqCtrl.text.trim().isNotEmpty)
+          'customerRequirements': {'notes': reqCtrl.text.trim()},
       });
       _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
@@ -154,11 +184,16 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
         'scheduledAt': picked.toUtc().toIso8601String(),
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Site visit scheduled')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Site visit scheduled')));
       }
       _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
@@ -168,18 +203,31 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Complete Site Visit',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: BrokerTheme.navy)),
+            const Text(
+              'Complete Site Visit',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: BrokerTheme.navy,
+              ),
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: fbCtrl,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Visit Feedback / Client Sentiment'),
+              decoration: const InputDecoration(
+                labelText: 'Visit Feedback / Client Sentiment',
+              ),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
@@ -198,37 +246,55 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       });
       _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
   Future<void> _requestBooking(Map<String, dynamic> lead) async {
-    final priceCtrl = TextEditingController(text: lead['public_display_price'].toString());
+    final priceCtrl = TextEditingController(
+      text: lead['public_display_price'].toString(),
+    );
     final tokenCtrl = TextEditingController(text: '200000');
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               'Submit Booking (${lead['lead_code']})',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: BrokerTheme.navy),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: BrokerTheme.navy,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: priceCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Agreed Sale Price (₹)'),
+              decoration: const InputDecoration(
+                labelText: 'Agreed Sale Price (₹)',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: tokenCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Booking Token Amount (₹)'),
+              decoration: const InputDecoration(
+                labelText: 'Booking Token Amount (₹)',
+              ),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
@@ -250,12 +316,17 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Booking submitted for Admin verification')),
+          const SnackBar(
+            content: Text('Booking submitted for Admin verification'),
+          ),
         );
       }
       _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
@@ -278,7 +349,9 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
                   labelStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: _filterStatus == null ? Colors.white : BrokerTheme.slateText,
+                    color: _filterStatus == null
+                        ? Colors.white
+                        : BrokerTheme.slateText,
                   ),
                   onSelected: (_) {
                     setState(() => _filterStatus = null);
@@ -296,7 +369,9 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
                       labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: _filterStatus == s ? Colors.white : BrokerTheme.slateText,
+                        color: _filterStatus == s
+                            ? Colors.white
+                            : BrokerTheme.slateText,
                       ),
                       onSelected: (_) {
                         setState(() => _filterStatus = s);
@@ -312,211 +387,303 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.all(10),
-            child: Text(_error!, style: const TextStyle(color: BrokerTheme.crimson)),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: BrokerTheme.crimson),
+            ),
           ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _leads.isEmpty
-                  ? const Center(child: Text('No assigned leads match this filter.'))
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 102),
-                        itemCount: _leads.length,
-                        itemBuilder: (_, idx) {
-                          final l = _leads[idx] as Map<String, dynamic>;
-                          final followups = (l['followups'] as List<dynamic>? ?? []);
-                          final visits = (l['site_visits'] as List<dynamic>? ?? []);
-                          final buyerPhone = l['buyer_phone']?.toString() ?? '';
+              ? const Center(
+                  child: Text('No assigned leads match this filter.'),
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 102),
+                    itemCount: _leads.length,
+                    itemBuilder: (_, idx) {
+                      final l = _leads[idx] as Map<String, dynamic>;
+                      final followups =
+                          (l['followups'] as List<dynamic>? ?? []);
+                      final visits = (l['site_visits'] as List<dynamic>? ?? []);
+                      final buyerPhone = l['buyer_phone']?.toString() ?? '';
 
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 14),
-                            child: Padding(
-                              padding: const EdgeInsets.all(15),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 14),
+                        child: Padding(
+                          padding: const EdgeInsets.all(15),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      BrokerStatusPill(
-                                        label: l['lead_code'].toString(),
-                                        color: BrokerTheme.navy,
-                                        background: BrokerTheme.goldSoft,
-                                      ),
-                                      const Spacer(),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                                        decoration: BoxDecoration(
-                                          color: BrokerTheme.lightGrey,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: BrokerTheme.border),
-                                        ),
-                                        child: DropdownButtonHideUnderline(
-                                          child: DropdownButton<String>(
-                                            isDense: true,
-                                            value: _statuses.contains(l['status']) ? l['status'].toString() : null,
-                                            hint: Text(l['status'].toString(), style: const TextStyle(fontSize: 12)),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: BrokerTheme.navy,
-                                            ),
-                                            items: _statuses
-                                                .map((s) => DropdownMenuItem(value: s, child: Text(s.replaceAll('_', ' '))))
-                                                .toList(),
-                                            onChanged: (v) async {
-                                              if (v != null) {
-                                                await widget.api.patch('/leads/${l['id']}/status', {'status': v});
-                                                _load();
-                                              }
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                  BrokerStatusPill(
+                                    label: l['lead_code'].toString(),
+                                    color: BrokerTheme.navy,
+                                    background: BrokerTheme.goldSoft,
                                   ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              l['buyer_name']?.toString() ?? 'Buyer',
-                                              style: const TextStyle(
-                                                fontSize: 16.5,
-                                                fontWeight: FontWeight.w800,
-                                                color: BrokerTheme.slateText,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${l['property_code']} • ${l['property_title']}',
-                                              style: const TextStyle(fontSize: 12.5, color: BrokerTheme.mutedText),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (buyerPhone.isNotEmpty)
-                                        IconButton(
-                                          tooltip: 'Copy Buyer Phone',
-                                          icon: const Icon(Icons.copy_rounded, size: 18, color: BrokerTheme.navy),
-                                          onPressed: () {
-                                            Clipboard.setData(ClipboardData(text: buyerPhone));
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Copied $buyerPhone')),
-                                            );
-                                          },
-                                        ),
-                                    ],
-                                  ),
-                                  if (buyerPhone.isNotEmpty)
-                                    Text(
-                                      'Phone: $buyerPhone',
-                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: BrokerTheme.navy),
+                                  const Spacer(),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
                                     ),
-                                  if (l['initial_message'] != null && l['initial_message'].toString().isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: BrokerTheme.lightGrey,
-                                        borderRadius: BorderRadius.circular(10),
+                                    decoration: BoxDecoration(
+                                      color: BrokerTheme.lightGrey,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: BrokerTheme.border,
                                       ),
-                                      child: Text(
-                                        '"${l['initial_message']}"',
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        isDense: true,
+                                        value: _statuses.contains(l['status'])
+                                            ? l['status'].toString()
+                                            : null,
+                                        hint: Text(
+                                          l['status'].toString(),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
                                         style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: BrokerTheme.slateText,
-                                          fontStyle: FontStyle.italic,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: BrokerTheme.navy,
                                         ),
-                                      ),
-                                    ),
-                                  ],
-                                  if (followups.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'Latest Follow-Up: ${(followups.first as Map<String, dynamic>)['note']}',
-                                      style: const TextStyle(fontSize: 12, color: BrokerTheme.slateText),
-                                    ),
-                                  ],
-                                  if (visits.isNotEmpty) ...[
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: BrokerTheme.emeraldSoft,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text(
-                                            'Site Visit: ${(visits.first as Map<String, dynamic>)['status'].toString().toUpperCase()}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: BrokerTheme.emerald,
-                                            ),
-                                          ),
-                                          if ((visits.first as Map<String, dynamic>)['status'] == 'scheduled')
-                                            TextButton(
-                                              style: TextButton.styleFrom(
-                                                padding: EdgeInsets.zero,
-                                                minimumSize: Size.zero,
-                                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                        items: _statuses
+                                            .map(
+                                              (s) => DropdownMenuItem(
+                                                value: s,
+                                                child: Text(
+                                                  s.replaceAll('_', ' '),
+                                                ),
                                               ),
-                                              onPressed: () =>
-                                                  _completeVisit((visits.first as Map<String, dynamic>)['id'].toString()),
-                                              child: const Text('Mark Completed',
-                                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                                            ),
-                                        ],
+                                            )
+                                            .toList(),
+                                        onChanged: (v) async {
+                                          if (v != null) {
+                                            await widget.api.patch(
+                                              '/leads/${l['id']}/status',
+                                              {'status': v},
+                                            );
+                                            _load();
+                                          }
+                                        },
                                       ),
                                     ),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          icon: const Icon(Icons.note_add_outlined, size: 15),
-                                          label: const Text('Follow-Up', style: TextStyle(fontSize: 12)),
-                                          onPressed: () => _addFollowUp(l),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          icon: const Icon(Icons.calendar_today_outlined, size: 15),
-                                          label: const Text('Visit', style: TextStyle(fontSize: 12)),
-                                          onPressed: () => _scheduleVisit(l),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: ElevatedButton.icon(
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: BrokerTheme.navy,
-                                            foregroundColor: Colors.white,
-                                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-                                          ),
-                                          icon: const Icon(Icons.book_online, size: 15),
-                                          label: const Text('Book', style: TextStyle(fontSize: 12)),
-                                          onPressed: () => _requestBooking(l),
-                                        ),
-                                      ),
-                                    ],
                                   ),
                                 ],
                               ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          l['buyer_name']?.toString() ??
+                                              'Buyer',
+                                          style: const TextStyle(
+                                            fontSize: 16.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: BrokerTheme.slateText,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${l['property_code']} • ${l['property_title']}',
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            color: BrokerTheme.mutedText,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (buyerPhone.isNotEmpty)
+                                    IconButton(
+                                      tooltip: 'Copy Buyer Phone',
+                                      icon: const Icon(
+                                        Icons.copy_rounded,
+                                        size: 18,
+                                        color: BrokerTheme.navy,
+                                      ),
+                                      onPressed: () {
+                                        Clipboard.setData(
+                                          ClipboardData(text: buyerPhone),
+                                        );
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Copied $buyerPhone'),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                ],
+                              ),
+                              if (buyerPhone.isNotEmpty)
+                                Text(
+                                  'Phone: $buyerPhone',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: BrokerTheme.navy,
+                                  ),
+                                ),
+                              if (l['initial_message'] != null &&
+                                  l['initial_message']
+                                      .toString()
+                                      .isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: BrokerTheme.lightGrey,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '"${l['initial_message']}"',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: BrokerTheme.slateText,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (followups.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Latest Follow-Up: ${(followups.first as Map<String, dynamic>)['note']}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: BrokerTheme.slateText,
+                                  ),
+                                ),
+                              ],
+                              if (visits.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: BrokerTheme.emeraldSoft,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'Site Visit: ${(visits.first as Map<String, dynamic>)['status'].toString().toUpperCase()}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: BrokerTheme.emerald,
+                                        ),
+                                      ),
+                                      if ((visits.first
+                                              as Map<
+                                                String,
+                                                dynamic
+                                              >)['status'] ==
+                                          'scheduled')
+                                        TextButton(
+                                          style: TextButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () => _completeVisit(
+                                            (visits.first
+                                                    as Map<
+                                                      String,
+                                                      dynamic
+                                                    >)['id']
+                                                .toString(),
+                                          ),
+                                          child: const Text(
+                                            'Mark Completed',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      icon: const Icon(
+                                        Icons.note_add_outlined,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Follow-Up',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                      onPressed: () => _addFollowUp(l),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      icon: const Icon(
+                                        Icons.calendar_today_outlined,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Visit',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                      onPressed: () => _scheduleVisit(l),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: BrokerTheme.navy,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                          horizontal: 6,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.book_online,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Book',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                      onPressed: () => _requestBooking(l),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
         ),
       ],
     );
