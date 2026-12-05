@@ -153,7 +153,9 @@ router.get(
                     'id', rr.id, 'beneficiary_broker_id', rr.beneficiary_broker_id,
                     'beneficiary_name', r_up.full_name, 'referral_level', rr.referral_level,
                     'share_pct', rr.share_pct, 'gross_amount', rr.gross_amount,
-                    'tax_deduction', rr.tax_deduction, 'net_amount', rr.net_amount, 'status', rr.status
+
+                    'tax_deduction', rr.tax_deduction, 'net_amount', rr.net_amount,
+                    'status', rr.status, 'hold_reason', rr.hold_reason
                   ))
                      FROM public.referral_rewards rr
                      JOIN public.brokers r_br ON r_br.id = rr.beneficiary_broker_id
