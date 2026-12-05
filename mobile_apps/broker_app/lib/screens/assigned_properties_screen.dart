@@ -46,6 +46,7 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
       final slabs = (detail['slabs'] as List<dynamic>? ?? []);
       final gifts = (detail['gift_eligibility'] as List<dynamic>? ?? []);
       final owner = detail['owner_details'] as Map<String, dynamic>?;
+      final locationUnlocked = detail['exact_location_unlocked'] == true;
 
       showModalBottomSheet(
         context: context,
@@ -79,11 +80,19 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Exact Address: ${detail['exact_address'] ?? '-'}',
-                style: const TextStyle(color: BrokerTheme.slateText, fontSize: 13),
+                locationUnlocked
+                    ? 'Exact Address: ${detail['exact_address'] ?? detail['locality'] ?? '-'}'
+                    : 'Exact Address: Locked until Admin approves a site visit (${detail['locality']}, ${detail['city']})',
+                style: TextStyle(
+                  color: locationUnlocked ? BrokerTheme.emerald : BrokerTheme.mutedText,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Text(
-                'Plot / Unit No: ${detail['exact_plot_number'] ?? '-'}',
+                locationUnlocked
+                    ? 'Plot / Unit No: ${detail['exact_plot_number'] ?? '-'}'
+                    : 'Plot / Unit No: Locked until site visit approval',
                 style: const TextStyle(color: BrokerTheme.mutedText, fontSize: 12.5, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 14),
@@ -119,18 +128,25 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
                       backgroundColor: BrokerTheme.emeraldSoft,
                       child: Icon(Icons.verified_user, color: BrokerTheme.emerald),
                     ),
-                    title: Text('Authorized Owner: ${owner['full_name']}',
+                    title: Text('Authorized Owner: ${owner['full_name'] ?? 'Granted Access'}',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                    subtitle: Text('${owner['phone']} • ${owner['email'] ?? ''}'),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: owner['phone'].toString()));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Copied ${owner['phone']}')),
-                        );
-                      },
-                    ),
+                    subtitle: Text([
+                      if (owner['phone'] != null) owner['phone'].toString(),
+                      if (owner['email'] != null) owner['email'].toString(),
+                      if (detail['owner_grant_expires_at'] != null)
+                        'Expires: ${detail['owner_grant_expires_at'].toString().substring(0, 10)}',
+                    ].where((e) => e.isNotEmpty).join(' • ')),
+                    trailing: owner['phone'] != null
+                        ? IconButton(
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: owner['phone'].toString()));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Copied ${owner['phone']}')),
+                              );
+                            },
+                          )
+                        : null,
                   ),
                 ),
               ],
@@ -161,6 +177,13 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
                             ),
                           );
                         }),
+                        if (detail['direct_broker_share_pct'] != null) ...[
+                          const Divider(height: 14),
+                          Text(
+                            'Splits: Direct ${detail['direct_broker_share_pct']}% • L1 Ref ${detail['level2_referrer_share_pct'] ?? 0}% • L2 Ref ${detail['level3_referrer_share_pct'] ?? 0}% • Admin ${detail['company_reserve_pct'] ?? 0}%',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: BrokerTheme.navy),
+                          ),
+                        ],
                         if (detail['payment_conditions'] != null) ...[
                           const Divider(height: 16),
                           Text('Conditions: ${detail['payment_conditions']}',
@@ -223,6 +246,7 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
 
   Future<void> _simulateCommission(Map<String, dynamic> prop) async {
     final priceCtrl = TextEditingController(text: prop['public_display_price'].toString());
+    final expensesCtrl = TextEditingController(text: '0');
     final res = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -238,7 +262,7 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Broker Base Price: ${formatINR(prop['broker_base_price'])}',
+              'Broker Base / Owner Net Price: ${formatINR(prop['broker_base_price'])}',
               style: const TextStyle(fontSize: 13, color: BrokerTheme.mutedText),
             ),
             const SizedBox(height: 14),
@@ -250,6 +274,15 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
                 prefixIcon: Icon(Icons.currency_rupee),
               ),
             ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: expensesCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Approved Deal Expenses (₹, Optional)',
+                prefixIcon: Icon(Icons.receipt_long_outlined),
+              ),
+            ),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () async {
@@ -257,6 +290,7 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
                   final data = await widget.api.post('/commissions/simulate', {
                     'propertyId': prop['id'],
                     'closingPrice': double.tryParse(priceCtrl.text) ?? 0,
+                    'approvedExpenses': double.tryParse(expensesCtrl.text) ?? 0,
                   });
                   if (ctx.mounted) Navigator.pop(ctx, data as Map<String, dynamic>);
                 } catch (e) {
@@ -286,14 +320,24 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
               ),
               const SizedBox(height: 14),
               _BreakdownRow('Gross Price Difference', formatINR(res['grossPriceDifference'])),
+              if (num.tryParse(res['approvedExpenses']?.toString() ?? '0') != null &&
+                  num.parse(res['approvedExpenses'].toString()) > 0)
+                _BreakdownRow('Approved Expenses', '- ${formatINR(res['approvedExpenses'])}'),
+              _BreakdownRow('Distributable Pool', formatINR(res['distributablePool'] ?? res['commissionPool'])),
               _BreakdownRow('Eligible Commission Pool', formatINR(res['commissionPool'])),
               _BreakdownRow('Direct Broker Gross', formatINR(res['directBrokerGross'])),
               _BreakdownRow('TDS Deduction (${res['tdsPct']}%)', '- ${formatINR(res['directTaxTds'])}'),
               const Divider(height: 18),
               _BreakdownRow('Direct Net Payable', formatINR(res['directBrokerNetPayable']), bold: true),
               const SizedBox(height: 6),
-              _BreakdownRow('Referral Pool (L2+L3)', formatINR(res['referralRewardsTotal'])),
-              _BreakdownRow('Company Revenue', formatINR(res['companyRevenue'])),
+              _BreakdownRow('Referral Pool (L1+L2)', formatINR(res['referralRewardsTotal'])),
+              _BreakdownRow('Admin Share', formatINR(res['companyRevenue'])),
+              if (num.tryParse(res['unallocatedReserve']?.toString() ?? '0') != null &&
+                  num.parse(res['unallocatedReserve'].toString()) > 0)
+                _BreakdownRow('Unallocated Reserve', formatINR(res['unallocatedReserve'])),
+              if (num.tryParse(res['ownerBrokerageAmount']?.toString() ?? '0') != null &&
+                  num.parse(res['ownerBrokerageAmount'].toString()) > 0)
+                _BreakdownRow('Separate Owner Brokerage', formatINR(res['ownerBrokerageAmount'])),
               const SizedBox(height: 16),
               ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
             ],
@@ -431,7 +475,9 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${p['exact_address'] ?? p['locality']} • Plot: ${p['exact_plot_number'] ?? '-'}',
+                        p['exact_location_unlocked'] == true
+                            ? '${p['exact_address'] ?? p['locality']} • Plot: ${p['exact_plot_number'] ?? '-'}'
+                            : '${p['locality'] ?? p['city']} • Exact address & plot locked until Admin approves visit',
                         style: const TextStyle(fontSize: 12.5, color: BrokerTheme.mutedText),
                       ),
                       const SizedBox(height: 12),
@@ -478,7 +524,7 @@ class _AssignedPropertiesScreenState extends State<AssignedPropertiesScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Owner: ${owner['full_name']} (${owner['phone']})',
+                                  'Owner: ${owner['full_name'] ?? 'Authorized'}${owner['phone'] != null ? ' (${owner['phone']})' : (owner['email'] != null ? ' (${owner['email']})' : '')}',
                                   style: const TextStyle(
                                       fontSize: 12, fontWeight: FontWeight.w700, color: BrokerTheme.emerald),
                                 ),

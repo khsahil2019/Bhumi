@@ -19,13 +19,14 @@ router.post(
     z.object({
       propertyId: z.string().uuid(),
       closingPrice: z.number().positive(),
+      approvedExpenses: z.number().nonnegative().default(0),
     })
   ),
   async (req, res, next) => {
     try {
       const propRes = await query(
         `SELECT p.id, p.property_code, p.title, p.public_display_price, p.broker_base_price,
-                p.min_acceptable_price, cr.*
+                p.min_acceptable_price, p.owner_brokerage_amount, p.brokerage_treatment, cr.*
            FROM public.properties p
            LEFT JOIN public.commission_rules cr ON cr.property_id = p.id
           WHERE p.id = $1`,
@@ -61,10 +62,13 @@ router.post(
         closingPrice: req.body.closingPrice,
         brokerBasePrice: Number(row.broker_base_price),
         customerDisplayPrice: Number(row.public_display_price),
+        approvedExpenses: Number(req.body.approvedExpenses || 0),
+        ownerBrokerageAmount: Number(row.owner_brokerage_amount || 0),
+        brokerageTreatment: row.brokerage_treatment || 'separate_from_margin',
         rule,
         rankBonusPct: 0,
-        hasActiveLevel2Referrer: true,
-        hasActiveLevel3Referrer: true,
+        hasLevel1Referrer: true,
+        hasLevel2Referrer: true,
       });
 
       res.json({ success: true, data: breakdown });
@@ -317,6 +321,51 @@ router.post(
         return ledger;
       });
       res.json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  '/admin/referrals/:id/status',
+  requireRoles('super_admin', 'finance_manager', 'broker_manager'),
+  validateBody(
+    z.object({
+      status: z.enum(['approved', 'on_hold', 'forfeited']),
+      reason: z.string().min(3),
+    })
+  ),
+  async (req, res, next) => {
+    try {
+      const updated = await withTransaction(async (client) => {
+        const prev = await client.query(`SELECT * FROM public.referral_rewards WHERE id = $1`, [req.params.id]);
+        if (prev.rowCount === 0) throw new NotFoundError('Referral reward not found');
+        const upd = await client.query(
+          `UPDATE public.referral_rewards
+              SET status = $2,
+                  hold_reason = CASE WHEN $2 IN ('on_hold','forfeited') THEN $3 ELSE NULL END,
+                  approved_by = CASE WHEN $2 = 'approved' THEN $4 ELSE approved_by END,
+                  approved_at = CASE WHEN $2 = 'approved' THEN now() ELSE approved_at END
+            WHERE id = $1 RETURNING *`,
+          [req.params.id, req.body.status, req.body.reason, req.actor!.userId]
+        );
+        await writeAuditLog(
+          {
+            actorUserId: req.actor!.userId,
+            actorRole: req.actor!.role,
+            action: 'REFERRAL_REWARD_STATUS_UPDATED',
+            entityType: 'referral_rewards',
+            entityId: String(req.params.id),
+            previousValues: { status: prev.rows[0].status },
+            newValues: { status: req.body.status },
+            reason: req.body.reason,
+          },
+          client
+        );
+        return upd.rows[0];
+      });
+      res.json({ success: true, data: updated });
     } catch (err) {
       next(err);
     }

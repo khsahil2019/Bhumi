@@ -48,6 +48,8 @@ const createPropertySchema = z.object({
   isFeatured: z.boolean().default(false),
   ownerId: z.string().uuid().optional(),
   showOwnerToAssignedBroker: z.boolean().default(false),
+  ownerBrokerageAmount: z.number().nonnegative().default(0),
+  brokerageTreatment: z.enum(['within_margin', 'separate_from_margin']).default('separate_from_margin'),
 });
 
 const pricingUpdateSchema = z.object({
@@ -56,6 +58,8 @@ const pricingUpdateSchema = z.object({
   minAcceptablePrice: z.number().positive().optional(),
   maxNegotiationLimit: z.number().nonnegative().optional(),
   isNegotiable: z.boolean().optional(),
+  ownerBrokerageAmount: z.number().nonnegative().optional(),
+  brokerageTreatment: z.enum(['within_margin', 'separate_from_margin']).optional(),
   commissionRule: z
     .object({
       name: z.string().min(2),
@@ -343,19 +347,73 @@ router.get('/assigned', authenticate, requireRoles('broker'), async (req, res, n
     const result = await query(
       `SELECT p.id, p.property_code, p.title, p.description, p.category, p.status,
               p.availability_status, p.state, p.city, p.locality, p.pin_code,
-              p.exact_address, p.exact_plot_number, p.latitude, p.longitude,
+              p.approximate_location,
+              EXISTS (
+                SELECT 1 FROM public.site_visits sv
+                 WHERE sv.property_id = p.id
+                   AND sv.broker_id = $1
+                   AND sv.exact_location_released = true
+                   AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+              ) AS exact_location_unlocked,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.exact_address ELSE NULL
+              END AS exact_address,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.exact_plot_number ELSE NULL
+              END AS exact_plot_number,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.latitude ELSE NULL
+              END AS latitude,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.longitude ELSE NULL
+              END AS longitude,
               p.plot_size_sqft, p.built_up_area_sqft, p.dimensions, p.facing_direction,
               p.road_width_ft, p.construction_status, p.amenities, p.nearby_facilities,
               p.public_display_price, p.broker_base_price, p.min_acceptable_price,
-              p.max_negotiation_limit, p.is_negotiable, p.is_featured,
-              pa.can_view_owner_details, pa.can_view_documents, pa.assigned_at,
+              p.max_negotiation_limit, p.owner_brokerage_amount, p.brokerage_treatment,
+              p.is_negotiable, p.is_featured,
+              (oag.id IS NOT NULL) AS can_view_owner_details, pa.can_view_documents, pa.assigned_at,
+              oag.expires_at AS owner_grant_expires_at,
               CASE
-                WHEN pa.can_view_owner_details AND p.show_owner_to_assigned_broker AND po.id IS NOT NULL
-                THEN json_build_object('full_name', po.full_name, 'phone', po.phone, 'email', po.email)
+                WHEN oag.id IS NOT NULL AND po.id IS NOT NULL
+                THEN json_strip_nulls(json_build_object(
+                  'full_name', CASE WHEN 'full_name' = ANY(oag.fields_allowed) THEN po.full_name ELSE NULL END,
+                  'phone', CASE WHEN 'phone' = ANY(oag.fields_allowed) THEN po.phone ELSE NULL END,
+                  'email', CASE WHEN 'email' = ANY(oag.fields_allowed) THEN po.email ELSE NULL END
+                ))
                 ELSE NULL
               END AS owner_details,
               cr.name AS commission_rule_name, cr.calculation_basis, cr.slabs,
-              cr.direct_broker_share_pct, cr.gift_eligibility, cr.payment_conditions,
+              cr.direct_broker_share_pct, cr.level2_referrer_share_pct, cr.level3_referrer_share_pct,
+              cr.company_reserve_pct, cr.gift_eligibility, cr.payment_conditions,
               COALESCE(
                 (SELECT json_agg(json_build_object('id', pi.id, 'image_url', pi.image_url, 'is_primary', pi.is_primary) ORDER BY pi.sort_order)
                    FROM public.property_images pi WHERE pi.property_id = p.id),
@@ -363,6 +421,11 @@ router.get('/assigned', authenticate, requireRoles('broker'), async (req, res, n
               ) AS images
          FROM public.property_assignments pa
          JOIN public.properties p ON p.id = pa.property_id
+         LEFT JOIN public.owner_access_grants oag
+           ON oag.property_id = p.id
+          AND oag.broker_id = $1
+          AND oag.revoked_at IS NULL
+          AND (oag.expires_at IS NULL OR oag.expires_at > now())
          LEFT JOIN public.property_owners po ON po.id = p.owner_id
          LEFT JOIN public.commission_rules cr ON cr.property_id = p.id AND cr.is_active = true
         WHERE pa.broker_id = $1 AND pa.is_active = true
@@ -380,18 +443,72 @@ router.get('/assigned/:id', authenticate, requireRoles('broker'), async (req, re
     const result = await query(
       `SELECT p.id, p.property_code, p.title, p.description, p.category, p.status,
               p.availability_status, p.state, p.city, p.locality, p.pin_code,
-              p.exact_address, p.exact_plot_number, p.latitude, p.longitude,
+              p.approximate_location,
+              EXISTS (
+                SELECT 1 FROM public.site_visits sv
+                 WHERE sv.property_id = p.id
+                   AND sv.broker_id = $1
+                   AND sv.exact_location_released = true
+                   AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+              ) AS exact_location_unlocked,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.exact_address ELSE NULL
+              END AS exact_address,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.exact_plot_number ELSE NULL
+              END AS exact_plot_number,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.latitude ELSE NULL
+              END AS latitude,
+              CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM public.site_visits sv
+                   WHERE sv.property_id = p.id
+                     AND sv.broker_id = $1
+                     AND sv.exact_location_released = true
+                     AND sv.status IN ('approved', 'rescheduled', 'confirmed', 'completed')
+                )
+                THEN p.longitude ELSE NULL
+              END AS longitude,
               p.plot_size_sqft, p.built_up_area_sqft, p.dimensions, p.facing_direction,
               p.road_width_ft, p.construction_status, p.amenities, p.nearby_facilities,
               p.public_display_price, p.broker_base_price, p.min_acceptable_price,
-              p.max_negotiation_limit, p.is_negotiable,
-              pa.can_view_owner_details, pa.can_view_documents, pa.assigned_at,
+              p.max_negotiation_limit, p.owner_brokerage_amount, p.brokerage_treatment, p.is_negotiable,
+              (oag.id IS NOT NULL) AS can_view_owner_details, pa.can_view_documents, pa.assigned_at,
+              oag.expires_at AS owner_grant_expires_at,
               CASE
-                WHEN pa.can_view_owner_details AND p.show_owner_to_assigned_broker AND po.id IS NOT NULL
-                THEN json_build_object('full_name', po.full_name, 'phone', po.phone, 'email', po.email)
+                WHEN oag.id IS NOT NULL AND po.id IS NOT NULL
+                THEN json_strip_nulls(json_build_object(
+                  'full_name', CASE WHEN 'full_name' = ANY(oag.fields_allowed) THEN po.full_name ELSE NULL END,
+                  'phone', CASE WHEN 'phone' = ANY(oag.fields_allowed) THEN po.phone ELSE NULL END,
+                  'email', CASE WHEN 'email' = ANY(oag.fields_allowed) THEN po.email ELSE NULL END
+                ))
                 ELSE NULL
               END AS owner_details,
-              cr.slabs, cr.calculation_basis, cr.direct_broker_share_pct, cr.gift_eligibility, cr.payment_conditions,
+              cr.slabs, cr.calculation_basis, cr.direct_broker_share_pct,
+              cr.level2_referrer_share_pct, cr.level3_referrer_share_pct, cr.company_reserve_pct,
+              cr.gift_eligibility, cr.payment_conditions,
               CASE
                 WHEN pa.can_view_documents THEN COALESCE(
                   (SELECT json_agg(json_build_object('id', pd.id, 'document_type', pd.document_type, 'title', pd.title, 'file_url', pd.file_url))
@@ -408,6 +525,11 @@ router.get('/assigned/:id', authenticate, requireRoles('broker'), async (req, re
               ) AS images
          FROM public.property_assignments pa
          JOIN public.properties p ON p.id = pa.property_id
+         LEFT JOIN public.owner_access_grants oag
+           ON oag.property_id = p.id
+          AND oag.broker_id = $1
+          AND oag.revoked_at IS NULL
+          AND (oag.expires_at IS NULL OR oag.expires_at > now())
          LEFT JOIN public.property_owners po ON po.id = p.owner_id
          LEFT JOIN public.commission_rules cr ON cr.property_id = p.id AND cr.is_active = true
         WHERE pa.broker_id = $1 AND pa.is_active = true AND (p.id::text = $2 OR p.property_code = $2)`,
@@ -416,7 +538,18 @@ router.get('/assigned/:id', authenticate, requireRoles('broker'), async (req, re
     if (result.rowCount === 0) {
       throw new ForbiddenError('Property is not assigned to your broker account');
     }
-    res.json({ success: true, data: result.rows[0] });
+    const prop = result.rows[0];
+    if (prop.owner_details) {
+      await writeAuditLog({
+        actorUserId: req.actor!.userId,
+        actorRole: req.actor!.role,
+        action: 'OWNER_DETAILS_ACCESSED',
+        entityType: 'properties',
+        entityId: prop.id,
+        newValues: { brokerId: req.actor!.brokerId },
+      });
+    }
+    res.json({ success: true, data: prop });
   } catch (err) {
     next(err);
   }
@@ -549,10 +682,11 @@ router.post(
              construction_status, amenities, nearby_facilities,
              public_display_price, broker_base_price, min_acceptable_price, max_negotiation_limit,
              is_negotiable, is_featured, owner_id, show_owner_to_assigned_broker,
+             owner_brokerage_amount, brokerage_treatment,
              verified_by, verified_at, created_by
            ) VALUES (
              $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-             $21,$22::jsonb,$23::jsonb,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34
+             $21,$22::jsonb,$23::jsonb,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36
            ) RETURNING *`,
           [
             b.title,
@@ -586,6 +720,8 @@ router.post(
             b.isFeatured,
             b.ownerId || null,
             b.showOwnerToAssignedBroker,
+            b.ownerBrokerageAmount,
+            b.brokerageTreatment,
             ['approved', 'active'].includes(b.status) ? req.actor!.userId : null,
             ['approved', 'active'].includes(b.status) ? new Date() : null,
             req.actor!.userId,
@@ -690,8 +826,8 @@ router.patch(
           b.commissionRule.level2ReferrerSharePct +
           b.commissionRule.level3ReferrerSharePct +
           b.commissionRule.companyReservePct;
-        if (Math.abs(sum - 100) > 0.01) {
-          throw new BadRequestError('Commission shares (direct + L2 + L3 + company) must total 100%');
+        if (sum > 100.001) {
+          throw new BadRequestError('Total allocated shares (Direct + Level 1 Ref + Level 2 Ref + Admin) cannot exceed 100%');
         }
       }
 
@@ -712,7 +848,9 @@ router.patch(
                   broker_base_price = COALESCE($3, broker_base_price),
                   min_acceptable_price = COALESCE($4, min_acceptable_price),
                   max_negotiation_limit = COALESCE($5, max_negotiation_limit),
-                  is_negotiable = COALESCE($6, is_negotiable)
+                  is_negotiable = COALESCE($6, is_negotiable),
+                  owner_brokerage_amount = COALESCE($7, owner_brokerage_amount),
+                  brokerage_treatment = COALESCE($8, brokerage_treatment)
             WHERE id = $1
             RETURNING *`,
           [
@@ -722,6 +860,8 @@ router.patch(
             b.minAcceptablePrice ?? null,
             b.maxNegotiationLimit ?? null,
             b.isNegotiable ?? null,
+            b.ownerBrokerageAmount ?? null,
+            b.brokerageTreatment ?? null,
           ]
         );
         const newProp = updPropRes.rows[0];
@@ -900,6 +1040,23 @@ router.post(
         [req.params.id, b.brokerId, req.actor!.userId, b.canViewOwnerDetails, b.canViewDocuments, b.isActive]
       );
 
+      if (b.isActive && b.canViewOwnerDetails) {
+        await query(
+          `INSERT INTO public.owner_access_grants (property_id, broker_id, granted_by, fields_allowed, reason)
+           VALUES ($1, $2, $3, ARRAY['full_name','phone','email']::text[], 'Granted during broker assignment')
+           ON CONFLICT (property_id, broker_id) WHERE revoked_at IS NULL
+           DO UPDATE SET revoked_at = NULL, expires_at = NULL, granted_by = EXCLUDED.granted_by`,
+          [req.params.id, b.brokerId, req.actor!.userId]
+        );
+      } else {
+        await query(
+          `UPDATE public.owner_access_grants
+              SET revoked_at = now()
+            WHERE property_id = $1 AND broker_id = $2 AND revoked_at IS NULL`,
+          [req.params.id, b.brokerId]
+        );
+      }
+
       if (b.isActive) {
         await dispatchNotification({
           userId: brkRes.rows[0].user_id,
@@ -921,6 +1078,132 @@ router.post(
       });
 
       res.json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  '/admin/:id/owner-grants',
+  authenticate,
+  requireRoles('super_admin', 'property_manager', 'broker_manager'),
+  async (req, res, next) => {
+    try {
+      const result = await query(
+        `SELECT g.*, br.broker_code, up.full_name AS broker_name, g_up.full_name AS granted_by_name
+           FROM public.owner_access_grants g
+           JOIN public.brokers br ON br.id = g.broker_id
+           JOIN public.user_profiles up ON up.user_id = br.user_id
+           LEFT JOIN public.user_profiles g_up ON g_up.user_id = g.granted_by
+          WHERE g.property_id = $1
+          ORDER BY g.created_at DESC`,
+        [req.params.id]
+      );
+      res.json({ success: true, data: result.rows });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/admin/:id/owner-grants',
+  authenticate,
+  requireRoles('super_admin', 'property_manager', 'broker_manager'),
+  validateBody(
+    z.object({
+      brokerId: z.string().uuid(),
+      fieldsAllowed: z.array(z.enum(['full_name', 'phone', 'email'])).min(1).default(['full_name', 'phone']),
+      expiresInHours: z.number().positive().max(8760).optional(),
+      expiresAt: z.string().datetime().optional(),
+      reason: z.string().optional(),
+    })
+  ),
+  async (req, res, next) => {
+    try {
+      const b = req.body;
+      const exp = b.expiresAt
+        ? new Date(b.expiresAt)
+        : b.expiresInHours
+          ? new Date(Date.now() + b.expiresInHours * 3600 * 1000)
+          : null;
+
+      const grant = await withTransaction(async (client) => {
+        await client.query(
+          `UPDATE public.owner_access_grants SET revoked_at = now()
+            WHERE property_id = $1 AND broker_id = $2 AND revoked_at IS NULL`,
+          [req.params.id, b.brokerId]
+        );
+        const ins = await client.query(
+          `INSERT INTO public.owner_access_grants (
+             property_id, broker_id, granted_by, fields_allowed, expires_at, reason
+           ) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+          [req.params.id, b.brokerId, req.actor!.userId, b.fieldsAllowed, exp, b.reason || 'Admin explicit owner access grant']
+        );
+        await client.query(
+          `UPDATE public.property_assignments SET can_view_owner_details = true
+            WHERE property_id = $1 AND broker_id = $2`,
+          [req.params.id, b.brokerId]
+        );
+        await writeAuditLog(
+          {
+            actorUserId: req.actor!.userId,
+            actorRole: req.actor!.role,
+            action: 'OWNER_ACCESS_GRANTED',
+            entityType: 'owner_access_grants',
+            entityId: ins.rows[0].id,
+            newValues: { propertyId: req.params.id, brokerId: b.brokerId, fieldsAllowed: b.fieldsAllowed, expiresAt: exp },
+            reason: b.reason || null,
+          },
+          client
+        );
+        return ins.rows[0];
+      });
+      res.status(201).json({ success: true, data: grant });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  '/admin/:id/owner-grants/:grantId/revoke',
+  authenticate,
+  requireRoles('super_admin', 'property_manager', 'broker_manager'),
+  async (req, res, next) => {
+    try {
+      const revoked = await withTransaction(async (client) => {
+        const resG = await client.query(
+          `UPDATE public.owner_access_grants
+              SET revoked_at = now()
+            WHERE id = $1 AND property_id = $2 AND revoked_at IS NULL
+            RETURNING *`,
+          [req.params.grantId, req.params.id]
+        );
+        if (resG.rowCount === 0) throw new NotFoundError('Active owner access grant not found');
+        const g = resG.rows[0];
+
+        await client.query(
+          `UPDATE public.property_assignments SET can_view_owner_details = false
+            WHERE property_id = $1 AND broker_id = $2`,
+          [req.params.id, g.broker_id]
+        );
+
+        await writeAuditLog(
+          {
+            actorUserId: req.actor!.userId,
+            actorRole: req.actor!.role,
+            action: 'OWNER_ACCESS_REVOKED',
+            entityType: 'owner_access_grants',
+            entityId: g.id,
+            newValues: { propertyId: req.params.id, brokerId: g.broker_id },
+          },
+          client
+        );
+        return g;
+      });
+      res.json({ success: true, data: revoked });
     } catch (err) {
       next(err);
     }

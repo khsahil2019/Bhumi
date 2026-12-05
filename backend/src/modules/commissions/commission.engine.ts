@@ -18,9 +18,9 @@ export interface CommissionRuleSnapshot {
     | 'fixed';
   slabs: CommissionSlab[];
   direct_broker_share_pct: number;
-  level2_referrer_share_pct: number;
-  level3_referrer_share_pct: number;
-  company_reserve_pct: number;
+  level2_referrer_share_pct: number; // Level 1 Direct Referrer Share %
+  level3_referrer_share_pct: number; // Level 2 Senior Referrer Share %
+  company_reserve_pct: number; // Admin Share %
   tds_tax_pct: number;
   gst_pct?: number;
   gift_eligibility?: Array<{
@@ -51,62 +51,105 @@ export function computeCommissionBreakdown(params: {
   closingPrice: number;
   brokerBasePrice: number;
   customerDisplayPrice: number;
+  approvedExpenses?: number;
+  expenseTreatment?: 'deduct_before_distribution' | 'company_account';
+  ownerBrokerageAmount?: number;
+  brokerageTreatment?: 'within_margin' | 'separate_from_margin';
+  manualCommissionOverride?: number | null;
+  manualOverrideReason?: string | null;
   rule: CommissionRuleSnapshot;
   rankBonusPct: number;
-  hasActiveLevel2Referrer: boolean;
-  hasActiveLevel3Referrer: boolean;
+  hasLevel1Referrer?: boolean;
+  hasLevel2Referrer?: boolean;
+  hasActiveLevel2Referrer?: boolean; // alias backwards compatibility
+  hasActiveLevel3Referrer?: boolean; // alias backwards compatibility
 }) {
   const closingPrice = Number(params.closingPrice);
   const brokerBasePrice = Number(params.brokerBasePrice);
-  const grossPriceDifference = round2(Math.max(0, closingPrice - brokerBasePrice));
+  const grossPriceDifference = round2(closingPrice - brokerBasePrice);
+  const positiveDiff = Math.max(0, grossPriceDifference);
+  const approvedExpenses = round2(Math.max(0, Number(params.approvedExpenses || 0)));
+  const expenseTreatment = params.expenseTreatment || 'deduct_before_distribution';
+  const ownerBrokerageAmount = round2(Math.max(0, Number(params.ownerBrokerageAmount || 0)));
+  const brokerageTreatment = params.brokerageTreatment || 'separate_from_margin';
+
+  const distributablePool =
+    expenseTreatment === 'deduct_before_distribution'
+      ? round2(Math.max(0, positiveDiff - approvedExpenses))
+      : round2(positiveDiff);
+
   const slab = selectMatchingSlab(params.rule.slabs, closingPrice);
 
-  let eligibleCommissionBase = grossPriceDifference;
+  let eligibleCommissionBase = distributablePool;
   let commissionPool = 0;
 
-  switch (params.rule.calculation_basis) {
-    case 'fixed':
-      commissionPool = round2(Number(slab.fixed_amount || 0));
-      break;
-    case 'sale_price_percentage':
-      eligibleCommissionBase = closingPrice;
-      commissionPool = round2(eligibleCommissionBase * (Number(slab.rate_pct) / 100));
-      break;
-    case 'gross_price_difference':
-    case 'eligible_commission_base':
-    default:
-      eligibleCommissionBase = grossPriceDifference;
-      commissionPool = round2(eligibleCommissionBase * (Number(slab.rate_pct) / 100));
-      break;
+  if (params.manualCommissionOverride !== null && params.manualCommissionOverride !== undefined) {
+    commissionPool = round2(Math.max(0, Number(params.manualCommissionOverride)));
+  } else if (grossPriceDifference <= 0) {
+    commissionPool = 0;
+  } else {
+    switch (params.rule.calculation_basis) {
+      case 'fixed':
+        commissionPool = round2(Number(slab.fixed_amount || 0));
+        break;
+      case 'sale_price_percentage':
+        eligibleCommissionBase = closingPrice;
+        commissionPool = round2(eligibleCommissionBase * (Number(slab.rate_pct) / 100));
+        break;
+      case 'gross_price_difference':
+      case 'eligible_commission_base':
+      default:
+        eligibleCommissionBase = distributablePool;
+        commissionPool = round2(eligibleCommissionBase * (Number(slab.rate_pct) / 100));
+        break;
+    }
   }
 
   const directSharePct = Number(params.rule.direct_broker_share_pct);
-  const l2SharePct = params.hasActiveLevel2Referrer ? Number(params.rule.level2_referrer_share_pct) : 0;
-  const l3SharePct = params.hasActiveLevel3Referrer ? Number(params.rule.level3_referrer_share_pct) : 0;
+  const adminSharePct = Number(params.rule.company_reserve_pct);
+  const l1ConfiguredPct = Number(params.rule.level2_referrer_share_pct);
+  const l2ConfiguredPct = Number(params.rule.level3_referrer_share_pct);
+
+  const l1Present = params.hasLevel1Referrer ?? params.hasActiveLevel2Referrer ?? false;
+  const l2Present = params.hasLevel2Referrer ?? params.hasActiveLevel3Referrer ?? false;
+
+  const l1SharePct = l1Present ? l1ConfiguredPct : 0;
+  const l2SharePct = l2Present ? l2ConfiguredPct : 0;
   const tdsPct = Number(params.rule.tds_tax_pct || 0);
 
   const directBrokerGross = round2(commissionPool * (directSharePct / 100));
+  const level1Gross = round2(commissionPool * (l1SharePct / 100));
   const level2Gross = round2(commissionPool * (l2SharePct / 100));
-  const level3Gross = round2(commissionPool * (l3SharePct / 100));
+  const companyRevenue = round2(commissionPool * (adminSharePct / 100));
 
   const rankBonusAmount = round2(directBrokerGross * (Number(params.rankBonusPct || 0) / 100));
   const directTaxTds = round2((directBrokerGross + rankBonusAmount) * (tdsPct / 100));
   const directBrokerNetPayable = round2(directBrokerGross + rankBonusAmount - directTaxTds);
 
+  const level1Tax = round2(level1Gross * (tdsPct / 100));
+  const level1Net = round2(level1Gross - level1Tax);
+
   const level2Tax = round2(level2Gross * (tdsPct / 100));
   const level2Net = round2(level2Gross - level2Tax);
 
-  const level3Tax = round2(level3Gross * (tdsPct / 100));
-  const level3Net = round2(level3Gross - level3Tax);
-
-  const referralRewardsTotal = round2(level2Gross + level3Gross);
-  const companyRevenue = round2(Math.max(0, commissionPool - directBrokerGross - referralRewardsTotal));
+  const referralRewardsTotal = round2(level1Gross + level2Gross);
+  const unallocatedReserve = round2(
+    Math.max(0, commissionPool - directBrokerGross - referralRewardsTotal - companyRevenue)
+  );
 
   return {
     closingPrice,
     brokerBasePrice,
+    ownerNetPrice: brokerBasePrice,
     customerDisplayPrice: Number(params.customerDisplayPrice),
     grossPriceDifference,
+    approvedExpenses,
+    expenseTreatment,
+    distributablePool,
+    ownerBrokerageAmount,
+    brokerageTreatment,
+    manualCommissionOverride: params.manualCommissionOverride ?? null,
+    manualOverrideReason: params.manualOverrideReason ?? null,
     eligibleCommissionBase,
     matchedSlab: slab,
     calculationBasis: params.rule.calculation_basis,
@@ -117,19 +160,28 @@ export function computeCommissionBreakdown(params: {
     directTaxTds,
     directBrokerNetPayable,
     referralRewardsTotal,
+    unallocatedReserve,
+    level1: {
+      eligible: l1Present,
+      sharePct: l1SharePct,
+      grossAmount: level1Gross,
+      taxDeduction: level1Tax,
+      netAmount: level1Net,
+    },
     level2: {
-      eligible: params.hasActiveLevel2Referrer,
+      eligible: l2Present,
       sharePct: l2SharePct,
       grossAmount: level2Gross,
       taxDeduction: level2Tax,
       netAmount: level2Net,
     },
+    // Backwards-compatible keys for legacy UIs
     level3: {
-      eligible: params.hasActiveLevel3Referrer,
-      sharePct: l3SharePct,
-      grossAmount: level3Gross,
-      taxDeduction: level3Tax,
-      netAmount: level3Net,
+      eligible: l2Present,
+      sharePct: l2SharePct,
+      grossAmount: level2Gross,
+      taxDeduction: level2Tax,
+      netAmount: level2Net,
     },
     companyRevenue,
     tdsPct,
@@ -137,20 +189,24 @@ export function computeCommissionBreakdown(params: {
 }
 
 /**
- * Generates commission_ledger, referral_rewards (max 3 levels), and eligible gift_rewards
- * inside an atomic database transaction once a deal is verified & completed.
+ * Generates commission_ledger, 2-level referral_rewards (with UNALLOCATED reserve when missing
+ * and ON_HOLD when referrer is inactive/suspended/ineligible), and eligible gift_rewards
+ * inside an atomic database transaction once a deal is verified & approved by Admin.
  */
 export async function generateCommissionLedgerForTransaction(
   client: PoolClient,
   transactionId: string
 ) {
   const existing = await client.query(
-    `SELECT id FROM public.commission_ledger WHERE transaction_id = $1`,
+    `SELECT id, commission_pool FROM public.commission_ledger WHERE transaction_id = $1`,
     [transactionId]
   );
   if (existing.rowCount && existing.rowCount > 0) {
     return existing.rows[0];
   }
+
+  const settingsRes = await client.query(`SELECT * FROM public.platform_settings WHERE id = 1`);
+  const settings = settingsRes.rows[0] || {};
 
   const txnRes = await client.query(
     `SELECT t.*, br.user_id AS broker_user_id, br.commission_eligible, br.rank_id,
@@ -164,8 +220,8 @@ export async function generateCommissionLedgerForTransaction(
   if (txnRes.rowCount === 0) throw new Error('Transaction not found');
   const txn = txnRes.rows[0];
 
-  // Fetch approved referral chain (Level 2 = direct referrer of closing broker, Level 3 = referrer of Level 2)
-  const l2Res = await client.query(
+  // Fetch approved referral chain (Level 1 = Direct referrer of closing broker, Level 2 = Senior referrer)
+  const l1Res = await client.query(
     `SELECT r.referrer_broker_id AS broker_id, br.user_id, br.commission_eligible, u.status
        FROM public.broker_referrals r
        JOIN public.brokers br ON br.id = r.referrer_broker_id
@@ -173,44 +229,55 @@ export async function generateCommissionLedgerForTransaction(
       WHERE r.referred_broker_id = $1 AND r.status = 'approved'`,
     [txn.broker_id]
   );
-  const l2 = l2Res.rows[0];
-  const l2Eligible = Boolean(l2 && l2.status === 'active' && l2.commission_eligible);
+  const l1 = l1Res.rows[0] || null;
+  const l1Active = Boolean(l1 && l1.status === 'active' && l1.commission_eligible);
 
-  let l3: any = null;
-  if (l2) {
-    const l3Res = await client.query(
+  let l2: any = null;
+  if (l1) {
+    const l2Res = await client.query(
       `SELECT r.referrer_broker_id AS broker_id, br.user_id, br.commission_eligible, u.status
          FROM public.broker_referrals r
          JOIN public.brokers br ON br.id = r.referrer_broker_id
          JOIN public.users u ON u.id = br.user_id
         WHERE r.referred_broker_id = $1 AND r.status = 'approved'`,
-      [l2.broker_id]
+      [l1.broker_id]
     );
-    l3 = l3Res.rows[0] || null;
+    const candidate = l2Res.rows[0] || null;
+    if (candidate && candidate.broker_id !== txn.broker_id) {
+      l2 = candidate;
+    }
   }
-  const l3Eligible = Boolean(
-    l3 && l3.status === 'active' && l3.commission_eligible && l3.broker_id !== txn.broker_id
-  );
+  const l2Active = Boolean(l2 && l2.status === 'active' && l2.commission_eligible);
 
   const rule = txn.commission_rule_snapshot as CommissionRuleSnapshot;
   const breakdown = computeCommissionBreakdown({
     closingPrice: Number(txn.agreed_sale_price),
     brokerBasePrice: Number(txn.broker_base_price_snapshot),
     customerDisplayPrice: Number(txn.customer_display_price_snapshot),
+    approvedExpenses: Number(txn.approved_expenses || 0),
+    expenseTreatment: settings.expense_treatment || 'deduct_before_distribution',
+    ownerBrokerageAmount: Number(txn.owner_brokerage_amount || 0),
+    brokerageTreatment: txn.brokerage_treatment || 'separate_from_margin',
+    manualCommissionOverride:
+      txn.manual_commission_override !== null && txn.manual_commission_override !== undefined
+        ? Number(txn.manual_commission_override)
+        : null,
+    manualOverrideReason: txn.manual_override_reason || null,
     rule,
     rankBonusPct: Number(txn.commission_bonus_pct || 0),
-    hasActiveLevel2Referrer: l2Eligible,
-    hasActiveLevel3Referrer: l3Eligible,
+    hasLevel1Referrer: Boolean(l1),
+    hasLevel2Referrer: Boolean(l2),
   });
 
   const ledgerRes = await client.query(
     `INSERT INTO public.commission_ledger (
        transaction_id, property_id, broker_id,
        closing_price, broker_base_price, gross_price_difference,
+       approved_expenses, distributable_pool, unallocated_reserve, owner_brokerage_amount,
        commission_pool, direct_broker_gross, rank_bonus_amount,
        referral_rewards_total, company_revenue, tax_deduction_tds,
        other_deductions, direct_broker_net_payable, calculation_breakdown, status
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,0,$13,$14::jsonb,'pending_approval')
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,$17,$18::jsonb,'pending_approval')
      RETURNING *`,
     [
       txn.id,
@@ -219,6 +286,10 @@ export async function generateCommissionLedgerForTransaction(
       breakdown.closingPrice,
       breakdown.brokerBasePrice,
       breakdown.grossPriceDifference,
+      breakdown.approvedExpenses,
+      breakdown.distributablePool,
+      breakdown.unallocatedReserve,
+      breakdown.ownerBrokerageAmount,
       breakdown.commissionPool,
       breakdown.directBrokerGross,
       breakdown.rankBonusAmount,
@@ -231,12 +302,56 @@ export async function generateCommissionLedgerForTransaction(
   );
   const ledger = ledgerRes.rows[0];
 
-  if (l2Eligible && breakdown.level2.grossAmount > 0) {
+  // Record Level 1 Referrer reward (DB level 2 = direct referrer) - ON_HOLD if inactive/ineligible
+  if (l1 && breakdown.level1.grossAmount > 0) {
+    const status = l1Active ? 'pending_approval' : 'on_hold';
+    const holdReason = l1Active
+      ? null
+      : `Referrer account status: ${l1.status}, commission_eligible: ${l1.commission_eligible}`;
     await client.query(
       `INSERT INTO public.referral_rewards (
          commission_ledger_id, transaction_id, beneficiary_broker_id, source_broker_id,
-         referral_level, share_pct, gross_amount, tax_deduction, net_amount, status
-       ) VALUES ($1,$2,$3,$4,2,$5,$6,$7,$8,'pending_approval')`,
+         referral_level, share_pct, gross_amount, tax_deduction, net_amount, status, hold_reason
+       ) VALUES ($1,$2,$3,$4,2,$5,$6,$7,$8,$9,$10)`,
+      [
+        ledger.id,
+        txn.id,
+        l1.broker_id,
+        txn.broker_id,
+        breakdown.level1.sharePct,
+        breakdown.level1.grossAmount,
+        breakdown.level1.taxDeduction,
+        breakdown.level1.netAmount,
+        status,
+        holdReason,
+      ]
+    );
+    await dispatchNotification(
+      {
+        userId: l1.user_id,
+        recipientRole: 'broker',
+        title: l1Active ? 'Level-1 Referral Reward Earned' : 'Level-1 Referral Reward On Hold',
+        body: l1Active
+          ? `You earned ₹${breakdown.level1.netAmount.toLocaleString('en-IN')} net Level-1 referral reward from ${txn.transaction_code} (pending Admin approval).`
+          : `Referral reward from ${txn.transaction_code} is ON HOLD (${holdReason}).`,
+        eventType: 'referral_earnings',
+        metadata: { transactionId: txn.id, tier: 1, level: 2, status, netAmount: breakdown.level1.netAmount },
+      },
+      client
+    );
+  }
+
+  // Record Level 2 Referrer reward (DB level 3 = 2nd upstream referrer) - ON_HOLD if inactive/ineligible
+  if (l2 && breakdown.level2.grossAmount > 0) {
+    const status = l2Active ? 'pending_approval' : 'on_hold';
+    const holdReason = l2Active
+      ? null
+      : `Referrer account status: ${l2.status}, commission_eligible: ${l2.commission_eligible}`;
+    await client.query(
+      `INSERT INTO public.referral_rewards (
+         commission_ledger_id, transaction_id, beneficiary_broker_id, source_broker_id,
+         referral_level, share_pct, gross_amount, tax_deduction, net_amount, status, hold_reason
+       ) VALUES ($1,$2,$3,$4,3,$5,$6,$7,$8,$9,$10)`,
       [
         ledger.id,
         txn.id,
@@ -246,46 +361,20 @@ export async function generateCommissionLedgerForTransaction(
         breakdown.level2.grossAmount,
         breakdown.level2.taxDeduction,
         breakdown.level2.netAmount,
+        status,
+        holdReason,
       ]
     );
     await dispatchNotification(
       {
         userId: l2.user_id,
         recipientRole: 'broker',
-        title: 'Level-2 Referral Reward Earned',
-        body: `You earned ₹${breakdown.level2.netAmount.toLocaleString('en-IN')} net referral reward (pending approval) from ${txn.transaction_code}.`,
+        title: l2Active ? 'Level-2 Referral Reward Earned' : 'Level-2 Referral Reward On Hold',
+        body: l2Active
+          ? `You earned ₹${breakdown.level2.netAmount.toLocaleString('en-IN')} net Level-2 referral reward from ${txn.transaction_code} (pending Admin approval).`
+          : `Referral reward from ${txn.transaction_code} is ON HOLD (${holdReason}).`,
         eventType: 'referral_earnings',
-        metadata: { transactionId: txn.id, level: 2, netAmount: breakdown.level2.netAmount },
-      },
-      client
-    );
-  }
-
-  if (l3Eligible && breakdown.level3.grossAmount > 0) {
-    await client.query(
-      `INSERT INTO public.referral_rewards (
-         commission_ledger_id, transaction_id, beneficiary_broker_id, source_broker_id,
-         referral_level, share_pct, gross_amount, tax_deduction, net_amount, status
-       ) VALUES ($1,$2,$3,$4,3,$5,$6,$7,$8,'pending_approval')`,
-      [
-        ledger.id,
-        txn.id,
-        l3.broker_id,
-        txn.broker_id,
-        breakdown.level3.sharePct,
-        breakdown.level3.grossAmount,
-        breakdown.level3.taxDeduction,
-        breakdown.level3.netAmount,
-      ]
-    );
-    await dispatchNotification(
-      {
-        userId: l3.user_id,
-        recipientRole: 'broker',
-        title: 'Level-3 Senior Referral Reward Earned',
-        body: `You earned ₹${breakdown.level3.netAmount.toLocaleString('en-IN')} net senior referral reward (pending approval) from ${txn.transaction_code}.`,
-        eventType: 'referral_earnings',
-        metadata: { transactionId: txn.id, level: 3, netAmount: breakdown.level3.netAmount },
+        metadata: { transactionId: txn.id, tier: 2, level: 3, status, netAmount: breakdown.level2.netAmount },
       },
       client
     );

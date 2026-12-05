@@ -236,8 +236,9 @@ router.post(
           `INSERT INTO public.transactions (
              booking_id, property_id, buyer_id, broker_id,
              agreed_sale_price, broker_base_price_snapshot, customer_display_price_snapshot,
+             owner_brokerage_amount, brokerage_treatment,
              commission_rule_snapshot, stage, verified_by, verified_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,'admin_verification',$9,now())
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'admin_verification',$11,now())
            RETURNING *`,
           [
             bkg.id,
@@ -247,6 +248,8 @@ router.post(
             bkg.agreed_sale_price,
             prop.broker_base_price,
             prop.public_display_price,
+            Number(prop.owner_brokerage_amount || 0),
+            prop.brokerage_treatment || 'separate_from_margin',
             JSON.stringify(ruleSnapshot),
             req.actor!.userId,
           ]
@@ -332,12 +335,24 @@ router.patch(
       evidenceVerified: z.boolean().optional(),
       dealDocuments: z.array(z.record(z.any())).optional(),
       paymentReference: z.string().optional(),
+      approvedExpenses: z.number().nonnegative().optional(),
+      ownerBrokerageAmount: z.number().nonnegative().optional(),
+      brokerageTreatment: z.enum(['within_margin', 'separate_from_margin']).optional(),
+      manualCommissionOverride: z.number().nonnegative().nullable().optional(),
+      manualOverrideReason: z.string().optional(),
       reason: z.string().optional(),
     })
   ),
   async (req, res, next) => {
     try {
       const b = req.body;
+      if (
+        b.manualCommissionOverride !== null &&
+        b.manualCommissionOverride !== undefined &&
+        (!b.manualOverrideReason || b.manualOverrideReason.trim().length < 3)
+      ) {
+        throw new BadRequestError('A mandatory audit reason is required for manual commission override');
+      }
       const result = await withTransaction(async (client) => {
         const tRes = await client.query(`SELECT * FROM public.transactions WHERE id = $1`, [req.params.id]);
         if (tRes.rowCount === 0) throw new NotFoundError('Transaction not found');
@@ -366,6 +381,11 @@ router.patch(
               SET stage = $2,
                   evidence_verified = COALESCE($3, evidence_verified),
                   deal_documents = COALESCE($4::jsonb, deal_documents),
+                  approved_expenses = COALESCE($5, approved_expenses),
+                  owner_brokerage_amount = COALESCE($6, owner_brokerage_amount),
+                  brokerage_treatment = COALESCE($7, brokerage_treatment),
+                  manual_commission_override = COALESCE($8, manual_commission_override),
+                  manual_override_reason = COALESCE($9, manual_override_reason),
                   closed_at = CASE WHEN $2 = 'registry_completion' THEN now() ELSE closed_at END
             WHERE id = $1
             RETURNING *`,
@@ -374,6 +394,11 @@ router.patch(
             b.stage,
             b.evidenceVerified ?? null,
             b.dealDocuments ? JSON.stringify(b.dealDocuments) : null,
+            b.approvedExpenses ?? null,
+            b.ownerBrokerageAmount ?? null,
+            b.brokerageTreatment ?? null,
+            b.manualCommissionOverride ?? null,
+            b.manualOverrideReason ?? null,
           ]
         );
         const updatedTxn = updRes.rows[0];

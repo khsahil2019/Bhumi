@@ -41,8 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $r = pn_api_request('POST', '/enquiries', $payload);
         if ($r['ok']) {
-            $leadCode = $r['data']['lead']['lead_code'] ?? 'Assigned';
-            pn_flash('success', "Enquiry confirmed! Your unique Lead ID is {$leadCode}. Track status anytime in My Account.");
+            $leadCode = $r['data']['lead']['lead_code'] ?? 'Submitted';
+            pn_flash('success', "Enquiry received for Admin review! Your Lead ID is {$leadCode}. Our Admin will assign an authorized broker and approve any requested site visit.");
         } else {
             pn_flash('danger', $r['error'] ?? 'Could not submit enquiry');
         }
@@ -294,8 +294,8 @@ require_once __DIR__ . '/includes/header.php';
             </div>
 
             <div class="alert alert-light border small mb-3">
-              <strong class="text-navy d-block mb-1"><i class="bi bi-shield-lock-fill text-gold me-1" aria-hidden="true"></i>Buyer Privacy &amp; Safety Rule</strong>
-              Owner name, phone, email, exact plot number, private title deeds, and internal broker base prices are strictly hidden. Every enquiry assigns an authorized broker with full tracking.
+              <strong class="text-navy d-block mb-1"><i class="bi bi-shield-lock-fill text-gold me-1" aria-hidden="true"></i>Buyer Privacy &amp; Admin Verification Rule</strong>
+              Owner name, phone, email, exact plot number, private title deeds, and internal broker base prices are strictly hidden. Every enquiry goes to Sahil/Admin for verification before an authorized broker or exact visit location is released.
             </div>
 
             <!-- Interactive Pre-filled EMI Estimate for This Property -->

@@ -113,7 +113,7 @@ router.get('/referrals/my', requireRoles('broker'), async (req, res, next) => {
            SELECT r.referrer_broker_id, r.referred_broker_id, r.status, u.hop + 1
              FROM public.broker_referrals r
              JOIN up_chain u ON r.referred_broker_id = u.referrer_broker_id
-            WHERE u.hop < 3
+            WHERE u.hop < 2
          )
          SELECT uc.hop, uc.status, br.id AS broker_id, br.broker_code, up.full_name
            FROM up_chain uc

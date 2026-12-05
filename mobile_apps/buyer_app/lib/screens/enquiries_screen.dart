@@ -44,9 +44,13 @@ class _BuyerEnquiriesScreenState extends State<BuyerEnquiriesScreen> {
   Color _statusColor(String status) {
     switch (status) {
       case 'deal_closed':
+      case 'won':
         return AppTheme.emerald;
       case 'lost':
+      case 'duplicate':
         return AppTheme.crimson;
+      case 'new_admin_review':
+      case 'assigned':
       case 'site_visit_scheduled':
       case 'site_visit_completed':
       case 'negotiation':
@@ -247,8 +251,8 @@ class _BuyerEnquiriesScreenState extends State<BuyerEnquiriesScreen> {
                                 children: [
                                   const Text('Assigned Advisor',
                                       style: TextStyle(fontSize: 10.5, color: AppTheme.mutedText)),
-                                  Text(
-                                    brokerName ?? 'Pending Admin Assignment',
+                                Text(
+                                    brokerName ?? 'Pending Admin Review & Assignment',
                                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.navy),
                                   ),
                                   if (brokerPhone != null && brokerPhone.isNotEmpty)
@@ -272,30 +276,87 @@ class _BuyerEnquiriesScreenState extends State<BuyerEnquiriesScreen> {
                       ),
                       if (visits.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: AppTheme.goldSoft,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppTheme.gold.withValues(alpha: 0.45)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.event_available, size: 18, color: AppTheme.navy),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Site Visit: ${visits.first['status']?.toString().toUpperCase()}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.navy,
-                                  ),
-                                ),
+                        ...visits.take(2).map((rawVisit) {
+                          final sv = rawVisit as Map<String, dynamic>;
+                          final svStatus = (sv['status'] ?? 'requested').toString().toLowerCase();
+                          final released = sv['exact_location_released'] == true;
+                          final loc = sv['approved_location'] as Map<String, dynamic>?;
+                          final adminNotes = sv['admin_notes']?.toString();
+                          final dateStr = (sv['approved_date'] ?? sv['scheduled_at'] ?? sv['requested_date'])?.toString();
+                          final isRejected = svStatus == 'rejected' || svStatus == 'cancelled';
+                          final isApproved = svStatus == 'approved' || svStatus == 'rescheduled' || svStatus == 'confirmed' || svStatus == 'completed';
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isRejected
+                                  ? AppTheme.crimson.withValues(alpha: 0.08)
+                                  : isApproved
+                                      ? AppTheme.emerald.withValues(alpha: 0.08)
+                                      : AppTheme.goldSoft,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isRejected
+                                    ? AppTheme.crimson.withValues(alpha: 0.35)
+                                    : isApproved
+                                        ? AppTheme.emerald.withValues(alpha: 0.35)
+                                        : AppTheme.gold.withValues(alpha: 0.45),
                               ),
-                            ],
-                          ),
-                        ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      released ? Icons.location_on : Icons.event_available,
+                                      size: 17,
+                                      color: isRejected ? AppTheme.crimson : (isApproved ? AppTheme.emerald : AppTheme.navy),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Site Visit: ${svStatus.replaceAll('_', ' ').toUpperCase()}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: isRejected ? AppTheme.crimson : (isApproved ? AppTheme.emerald : AppTheme.navy),
+                                        ),
+                                      ),
+                                    ),
+                                    if (dateStr != null && dateStr.length >= 16)
+                                      Text(
+                                        dateStr.substring(0, 16).replaceAll('T', ' '),
+                                        style: const TextStyle(fontSize: 11, color: AppTheme.mutedText),
+                                      ),
+                                  ],
+                                ),
+                                if (adminNotes != null && adminNotes.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Admin Note: $adminNotes',
+                                    style: const TextStyle(fontSize: 11.5, color: AppTheme.slateText),
+                                  ),
+                                ],
+                                const SizedBox(height: 4),
+                                if (released && loc != null)
+                                  Text(
+                                    'Approved Exact Location: ${loc['exact_address'] ?? ''}${loc['exact_plot_number'] != null ? ' (Plot ${loc['exact_plot_number']})' : ''}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.emerald,
+                                    ),
+                                  )
+                                else if (!isRejected)
+                                  const Text(
+                                    'Exact property address & plot remain locked until Admin approves your site visit.',
+                                    style: TextStyle(fontSize: 11.5, color: AppTheme.mutedText),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
                       ],
                     ],
                   ),

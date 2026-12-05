@@ -337,10 +337,11 @@
         <!-- SECTION: LEADS & ENQUIRIES -->
         <section id="section-leads" class="dashboard-section d-none">
           <div class="mb-3">
-            <h1 class="h3 fw-bold text-navy mb-1">Leads &amp; Buyer Enquiries</h1>
-            <p class="text-muted small mb-0">Track buyer enquiries, broker lead assignments, and follow-up pipeline.</p>
+            <h1 class="h3 fw-bold text-navy mb-1">Leads &amp; Site Visit Approvals</h1>
+            <p class="text-muted small mb-0">All enquiries land here first for Admin assignment, plus Site Visit approvals controlling exact location release.</p>
           </div>
-          <div class="card border-0 shadow-sm">
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">Lead Inbox (Admin Controlled Assignment)</h2></div>
             <div class="card-body p-0">
               <div tabindex="0" role="region" aria-labelledby="leads-table-cap" class="table-wrapper">
                 <table class="table table-hover align-middle mb-0">
@@ -350,12 +351,38 @@
                       <th scope="col">Lead ID</th>
                       <th scope="col">Buyer</th>
                       <th scope="col">Property</th>
+                      <th scope="col">Source</th>
                       <th scope="col">Assigned Broker</th>
                       <th scope="col">Status</th>
-                      <th scope="col">Reassign</th>
+                      <th scope="col">Assign / Reassign</th>
                     </tr>
                   </thead>
                   <tbody id="leads-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+              <h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-geo-alt-fill text-gold me-2" aria-hidden="true"></i>Site Visit Approvals (Exact Location Release Gate)</h2>
+            </div>
+            <div class="card-body p-0">
+              <div tabindex="0" role="region" aria-labelledby="visits-table-cap" class="table-wrapper">
+                <table class="table table-hover align-middle mb-0">
+                  <caption id="visits-table-cap" class="visually-hidden">Site visit approval requests</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Property</th>
+                      <th scope="col">Lead / Buyer</th>
+                      <th scope="col">Broker</th>
+                      <th scope="col">Requested Date</th>
+                      <th scope="col">Exact Location</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Admin Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="visits-table-body"></tbody>
                 </table>
               </div>
             </div>
@@ -502,11 +529,46 @@
         <section id="section-audit" class="dashboard-section d-none">
           <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
-              <h1 class="h3 fw-bold text-navy mb-1">Audit Logs &amp; Admin Role Groups</h1>
-              <p class="text-muted small mb-0">Immutable activity logs and staff permission groups.</p>
+              <h1 class="h3 fw-bold text-navy mb-1">Commercial Settings, Audit Logs &amp; Staff</h1>
+              <p class="text-muted small mb-0">Configure default price-difference rules, payout timing, immutable audit logs, and admin roles.</p>
             </div>
             <button type="button" class="btn btn-navy btn-sm fw-semibold" id="btn-open-admin-user-modal">Add Admin Staff</button>
           </div>
+
+          <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0"><i class="bi bi-sliders text-gold me-2" aria-hidden="true"></i>Global Commercial &amp; Payout Rules (Admin Configurable)</h2></div>
+            <div class="card-body">
+              <form id="form-commercial-settings" class="row g-3">
+                <div class="col-md-2"><label for="cs-direct" class="form-label small fw-medium">Direct Broker %</label><input id="cs-direct" name="defaultDirectBrokerPct" type="number" step="0.01" class="form-control form-control-sm" value="50" required></div>
+                <div class="col-md-2"><label for="cs-admin" class="form-label small fw-medium">Admin Share %</label><input id="cs-admin" name="defaultAdminSharePct" type="number" step="0.01" class="form-control form-control-sm" value="40" required></div>
+                <div class="col-md-2"><label for="cs-l1" class="form-label small fw-medium">Level 1 Ref %</label><input id="cs-l1" name="defaultLevel1ReferralPct" type="number" step="0.01" class="form-control form-control-sm" value="5" required></div>
+                <div class="col-md-2"><label for="cs-l2" class="form-label small fw-medium">Level 2 Ref %</label><input id="cs-l2" name="defaultLevel2ReferralPct" type="number" step="0.01" class="form-control form-control-sm" value="5" required></div>
+                <div class="col-md-4">
+                  <label for="cs-expense" class="form-label small fw-medium">Expense Treatment</label>
+                  <select id="cs-expense" name="expenseTreatment" class="form-select form-select-sm">
+                    <option value="deduct_before_distribution">Deduct Approved Expenses Before Distribution</option>
+                    <option value="company_account">Settle Expenses via Company Account</option>
+                  </select>
+                </div>
+                <div class="col-md-5">
+                  <label for="cs-payout" class="form-label small fw-medium">Payout Timing Rule</label>
+                  <select id="cs-payout" name="payoutTiming" class="form-select form-select-sm">
+                    <option value="after_full_owner_settlement">After Full Owner Settlement &amp; Completion (Recommended)</option>
+                    <option value="after_registration_and_payment">After Registration &amp; Payment Verification</option>
+                    <option value="after_admin_approval">After Admin Approval with Verification</option>
+                  </select>
+                </div>
+                <div class="col-md-5">
+                  <label for="cs-reason" class="form-label small fw-medium">Change Reason</label>
+                  <input id="cs-reason" name="reason" class="form-control form-control-sm" value="Commercial policy review" required>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                  <button type="submit" class="btn btn-navy btn-sm w-100 fw-semibold">Save Settings</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
           <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white py-3"><h2 class="h6 fw-bold text-navy mb-0">System Audit Trail</h2></div>
             <div class="card-body p-0">
@@ -581,13 +643,22 @@
     <form id="form-pricing-commission" class="row g-3">
       <input type="hidden" id="pc-prop-id" name="propertyId">
       <div class="col-md-4"><label for="pc-pub" class="form-label">Display Price (₹)</label><input id="pc-pub" name="publicDisplayPrice" type="number" class="form-control" required></div>
-      <div class="col-md-4"><label for="pc-base" class="form-label">Broker Base Price (₹)</label><input id="pc-base" name="brokerBasePrice" type="number" class="form-control" required></div>
+      <div class="col-md-4"><label for="pc-base" class="form-label">Owner Net / Base Price (₹)</label><input id="pc-base" name="brokerBasePrice" type="number" class="form-control" required></div>
       <div class="col-md-4"><label for="pc-min" class="form-label">Min Acceptable (₹)</label><input id="pc-min" name="minAcceptablePrice" type="number" class="form-control" required></div>
-      <div class="col-md-3"><label for="pc-l1" class="form-label">Direct Broker %</label><input id="pc-l1" name="directBrokerSharePct" type="number" class="form-control" value="70" required></div>
-      <div class="col-md-3"><label for="pc-l2" class="form-label">Level 2 Ref %</label><input id="pc-l2" name="level2ReferrerSharePct" type="number" class="form-control" value="15" required></div>
-      <div class="col-md-3"><label for="pc-l3" class="form-label">Level 3 Ref %</label><input id="pc-l3" name="level3ReferrerSharePct" type="number" class="form-control" value="5" required></div>
-      <div class="col-md-3"><label for="pc-comp" class="form-label">Company %</label><input id="pc-comp" name="companyReservePct" type="number" class="form-control" value="10" required></div>
-      <div class="col-12"><label for="pc-reason" class="form-label">Audit Reason (Mandatory)</label><input id="pc-reason" name="reason" class="form-control" required placeholder="e.g., Q4 pricing revision approved by Director"></div>
+      <div class="col-md-3"><label for="pc-l1" class="form-label">Direct Broker %</label><input id="pc-l1" name="directBrokerSharePct" type="number" step="0.01" class="form-control" value="50" required></div>
+      <div class="col-md-3"><label for="pc-l2" class="form-label">Level 1 Ref %</label><input id="pc-l2" name="level2ReferrerSharePct" type="number" step="0.01" class="form-control" value="5" required></div>
+      <div class="col-md-3"><label for="pc-l3" class="form-label">Level 2 Ref %</label><input id="pc-l3" name="level3ReferrerSharePct" type="number" step="0.01" class="form-control" value="5" required></div>
+      <div class="col-md-3"><label for="pc-comp" class="form-label">Admin Share %</label><input id="pc-comp" name="companyReservePct" type="number" step="0.01" class="form-control" value="40" required></div>
+      <div class="col-md-6"><label for="pc-own-brk" class="form-label">Separate Owner Brokerage (₹, Not Double-Counted)</label><input id="pc-own-brk" name="ownerBrokerageAmount" type="number" step="0.01" class="form-control" value="0"></div>
+      <div class="col-md-6">
+        <label for="pc-brk-treat" class="form-label">Brokerage Treatment</label>
+        <select id="pc-brk-treat" name="brokerageTreatment" class="form-select">
+          <option value="separate_from_margin">Separate from Price Margin</option>
+          <option value="within_margin">Within Price Margin</option>
+        </select>
+      </div>
+      <div class="col-12"><small class="text-muted">Rule: Direct + Level 1 Ref + Level 2 Ref + Admin Share must be &le; 100%. Remaining % or missing referral tiers automatically stay in Unallocated Reserve.</small></div>
+      <div class="col-12"><label for="pc-reason" class="form-label">Audit Reason (Mandatory)</label><input id="pc-reason" name="reason" class="form-control" required placeholder="e.g., Price-difference terms approved by Admin"></div>
       <div class="col-12 d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
         <button type="submit" class="btn btn-navy">Save Audited Update</button>
@@ -662,6 +733,44 @@
       <div class="col-12 d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
         <button type="submit" class="btn btn-navy">Create &amp; Approve Link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-owner-grant" aria-labelledby="dlg-og-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-og-title" class="h5 fw-bold text-navy mb-0">Owner Access Permissions (Time-Bound &amp; Revocable)</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-owner-grant" class="row g-3 mb-3 pb-3 border-bottom">
+      <input type="hidden" id="og-prop-id" name="propertyId">
+      <div class="col-md-6"><label for="og-broker" class="form-label">Broker</label><select id="og-broker" name="brokerId" class="form-select" required></select></div>
+      <div class="col-md-6"><label for="og-hours" class="form-label">Expires In (Hours, optional)</label><input id="og-hours" name="expiresInHours" type="number" min="1" class="form-control" placeholder="e.g., 48"></div>
+      <div class="col-12 d-flex flex-wrap gap-3">
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="f_name" id="og-fn" checked><label class="form-check-label" for="og-fn">Owner Name</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="f_phone" id="og-fp" checked><label class="form-check-label" for="og-fp">Owner Phone</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="f_email" id="og-fe"><label class="form-check-label" for="og-fe">Owner Email</label></div>
+      </div>
+      <div class="col-12"><label for="og-reason" class="form-label">Grant Reason</label><input id="og-reason" name="reason" class="form-control" value="Authorized deal verification"></div>
+      <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-navy btn-sm">Grant Access</button></div>
+    </form>
+    <h2 class="h6 fw-bold text-navy mb-2">Grant History</h2>
+    <div id="owner-grants-list" class="small"></div>
+  </dialog>
+
+  <dialog id="dlg-complete-deal" aria-labelledby="dlg-cd-title" class="pn-dialog">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 id="dlg-cd-title" class="h5 fw-bold text-navy mb-0">Verify Deal &amp; Generate Commission Ledger</h1>
+      <button type="button" class="btn-close dlg-close-btn" aria-label="Close dialog"></button>
+    </div>
+    <form id="form-complete-deal" class="row g-3">
+      <input type="hidden" id="cd-txn-id" name="transactionId">
+      <div class="col-md-6"><label for="cd-exp" class="form-label">Admin Approved Expenses (₹)</label><input id="cd-exp" name="approvedExpenses" type="number" step="0.01" class="form-control" value="0" min="0"></div>
+      <div class="col-md-6"><label for="cd-ovr" class="form-label">Manual Override Pool (₹, optional)</label><input id="cd-ovr" name="manualCommissionOverride" type="number" step="0.01" class="form-control" placeholder="Leave blank for formula"></div>
+      <div class="col-12"><label for="cd-reason" class="form-label">Verification / Override Note</label><input id="cd-reason" name="manualOverrideReason" class="form-control" placeholder="Verified sale deed & payment receipts"></div>
+      <div class="col-12 d-flex justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary dlg-close-btn">Cancel</button>
+        <button type="submit" class="btn btn-success fw-semibold">Verify Deal &amp; Calculate Commission</button>
       </div>
     </form>
   </dialog>

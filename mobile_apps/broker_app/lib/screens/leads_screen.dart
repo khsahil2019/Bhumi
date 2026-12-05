@@ -18,6 +18,7 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
   String? _filterStatus;
 
   static const _statuses = [
+    'assigned',
     'new',
     'contacted',
     'interested',
@@ -25,7 +26,9 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
     'site_visit_completed',
     'negotiation',
     'booking_pending',
+    'won',
     'lost',
+    'duplicate',
     'follow_up_required',
   ];
 
@@ -164,10 +167,163 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       });
       _load();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> _createCustomerLead() async {
+    List<dynamic> props = [];
+    try {
+      props = await widget.api.get('/properties/assigned') as List<dynamic>;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (props.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No properties are currently assigned to your broker account.')),
+      );
+      return;
+    }
+
+    String selectedPropId = (props.first as Map<String, dynamic>)['id'].toString();
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final msgCtrl = TextEditingController();
+    bool requestVisit = false;
+    DateTime visitDate = DateTime.now().add(const Duration(days: 1));
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Add Walk-In Customer Lead',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: BrokerTheme.navy),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Submit leads only for properties assigned to your broker ID.',
+                  style: TextStyle(fontSize: 12, color: BrokerTheme.mutedText),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedPropId,
+                  decoration: const InputDecoration(labelText: 'Assigned Property'),
+                  items: props.map((raw) {
+                    final p = raw as Map<String, dynamic>;
+                    return DropdownMenuItem(
+                      value: p['id'].toString(),
+                      child: Text(
+                        '${p['property_code']} - ${p['title']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (v) {
+                    if (v != null) setSheetState(() => selectedPropId = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Customer Full Name *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Customer Mobile Number *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Customer Email (Optional)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: msgCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Requirements / Notes'),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Also request Admin Site Visit approval', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  value: requestVisit,
+                  onChanged: (v) async {
+                    setSheetState(() => requestVisit = v);
+                    if (v) {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: visitDate,
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime.now().add(const Duration(days: 90)),
+                      );
+                      if (picked != null) setSheetState(() => visitDate = picked);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () {
+                    if (nameCtrl.text.trim().length < 2 || phoneCtrl.text.trim().length < 8) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(content: Text('Please enter valid customer name & phone.')),
+                      );
+                      return;
+                    }
+                    Navigator.pop(ctx, true);
+                  },
+                  child: const Text('Submit Customer Lead'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.api.post('/leads/broker', {
+        'propertyId': selectedPropId,
+        'buyerName': nameCtrl.text.trim(),
+        'buyerPhone': phoneCtrl.text.trim(),
+        if (emailCtrl.text.trim().isNotEmpty) 'buyerEmail': emailCtrl.text.trim(),
+        if (msgCtrl.text.trim().isNotEmpty) 'message': msgCtrl.text.trim(),
+        if (requestVisit) 'preferredVisitDate': visitDate.toUtc().toIso8601String(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Customer lead added to your pipeline.')),
+        );
+      }
+      _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -186,14 +342,15 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Site visit scheduled')));
+        ).showSnackBar(const SnackBar(content: Text('Site visit request sent for Admin approval.')));
       }
       _load();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -246,10 +403,11 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       });
       _load();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -323,10 +481,11 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
       }
       _load();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -337,51 +496,68 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
         Container(
           color: Colors.white,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: SizedBox(
-            height: 38,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                FilterChip(
-                  label: const Text('All'),
-                  selected: _filterStatus == null,
-                  checkmarkColor: Colors.white,
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: _filterStatus == null
-                        ? Colors.white
-                        : BrokerTheme.slateText,
-                  ),
-                  onSelected: (_) {
-                    setState(() => _filterStatus = null);
-                    _load();
-                  },
-                ),
-                const SizedBox(width: 6),
-                ..._statuses.map(
-                  (s) => Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text(s.replaceAll('_', ' ')),
-                      selected: _filterStatus == s,
-                      checkmarkColor: Colors.white,
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _filterStatus == s
-                            ? Colors.white
-                            : BrokerTheme.slateText,
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 38,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      FilterChip(
+                        label: const Text('All'),
+                        selected: _filterStatus == null,
+                        checkmarkColor: Colors.white,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _filterStatus == null
+                              ? Colors.white
+                              : BrokerTheme.slateText,
+                        ),
+                        onSelected: (_) {
+                          setState(() => _filterStatus = null);
+                          _load();
+                        },
                       ),
-                      onSelected: (_) {
-                        setState(() => _filterStatus = s);
-                        _load();
-                      },
-                    ),
+                      const SizedBox(width: 6),
+                      ..._statuses.map(
+                        (s) => Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: FilterChip(
+                            label: Text(s.replaceAll('_', ' ')),
+                            selected: _filterStatus == s,
+                            checkmarkColor: Colors.white,
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _filterStatus == s
+                                  ? Colors.white
+                                  : BrokerTheme.slateText,
+                            ),
+                            onSelected: (_) {
+                              setState(() => _filterStatus = s);
+                              _load();
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: BrokerTheme.navy,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+                onPressed: _createCustomerLead,
+                icon: const Icon(Icons.person_add_alt_1, size: 16),
+                label: const Text('Add Lead', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              ),
+            ],
           ),
         ),
         if (_error != null)
@@ -569,59 +745,89 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
                               ],
                               if (visits.isNotEmpty) ...[
                                 const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: BrokerTheme.emeraldSoft,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        'Site Visit: ${(visits.first as Map<String, dynamic>)['status'].toString().toUpperCase()}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: BrokerTheme.emerald,
+                                Builder(builder: (_) {
+                                  final v = visits.first as Map<String, dynamic>;
+                                  final vStatus = (v['status'] ?? 'requested').toString().toLowerCase();
+                                  final released = v['exact_location_released'] == true;
+                                  final loc = v['approved_location'] as Map<String, dynamic>?;
+                                  final adminNotes = v['admin_notes']?.toString();
+                                  final canComplete = ['approved', 'rescheduled', 'confirmed', 'scheduled'].contains(vStatus);
+                                  final isRejected = vStatus == 'rejected' || vStatus == 'cancelled';
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isRejected
+                                          ? BrokerTheme.crimson.withValues(alpha: 0.08)
+                                          : released
+                                              ? BrokerTheme.emeraldSoft
+                                              : BrokerTheme.goldSoft,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              'Site Visit: ${vStatus.toUpperCase()}',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: isRejected
+                                                    ? BrokerTheme.crimson
+                                                    : (released ? BrokerTheme.emerald : BrokerTheme.navy),
+                                              ),
+                                            ),
+                                            if (canComplete)
+                                              TextButton(
+                                                style: TextButton.styleFrom(
+                                                  padding: EdgeInsets.zero,
+                                                  minimumSize: Size.zero,
+                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                ),
+                                                onPressed: () => _completeVisit(v['id'].toString()),
+                                                child: const Text(
+                                                  'Mark Completed',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
                                         ),
-                                      ),
-                                      if ((visits.first
-                                              as Map<
-                                                String,
-                                                dynamic
-                                              >)['status'] ==
-                                          'scheduled')
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            padding: EdgeInsets.zero,
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                          ),
-                                          onPressed: () => _completeVisit(
-                                            (visits.first
-                                                    as Map<
-                                                      String,
-                                                      dynamic
-                                                    >)['id']
-                                                .toString(),
-                                          ),
-                                          child: const Text(
-                                            'Mark Completed',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 12,
+                                        if (adminNotes != null && adminNotes.trim().isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 4),
+                                            child: Text(
+                                              'Admin Note: $adminNotes',
+                                              style: const TextStyle(fontSize: 11.5, color: BrokerTheme.slateText),
                                             ),
                                           ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
+                                        if (released && loc != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 4),
+                                            child: Text(
+                                              'Unlocked: ${loc['exact_address'] ?? ''}${loc['exact_plot_number'] != null ? ' (Plot ${loc['exact_plot_number']})' : ''}',
+                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: BrokerTheme.emerald),
+                                            ),
+                                          )
+                                        else if (!isRejected && vStatus != 'completed')
+                                          const Padding(
+                                            padding: EdgeInsets.only(top: 4),
+                                            child: Text(
+                                              'Awaiting Admin approval (exact location locked).',
+                                              style: TextStyle(fontSize: 11.5, color: BrokerTheme.mutedText),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  );
+                                }),
                               ],
                               const SizedBox(height: 12),
                               Row(
@@ -647,7 +853,7 @@ class _BrokerLeadsScreenState extends State<BrokerLeadsScreen> {
                                         size: 15,
                                       ),
                                       label: const Text(
-                                        'Visit',
+                                        'Req. Visit',
                                         style: TextStyle(fontSize: 12),
                                       ),
                                       onPressed: () => _scheduleVisit(l),

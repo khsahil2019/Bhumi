@@ -168,7 +168,7 @@ require_once __DIR__ . '/includes/header.php';
         <?php else: ?>
           <div class="table-responsive">
             <table class="table align-middle">
-              <thead><tr><th scope="col">Lead ID</th><th scope="col">Property</th><th scope="col">Type</th><th scope="col">Assigned Broker</th><th scope="col">Status</th><th scope="col">Date</th></tr></thead>
+              <thead><tr><th scope="col">Lead ID</th><th scope="col">Property</th><th scope="col">Type &amp; Site Visits</th><th scope="col">Assigned Broker</th><th scope="col">Status</th><th scope="col">Date</th></tr></thead>
               <tbody>
                 <?php foreach ($enquiries as $enq): ?>
                   <tr>
@@ -179,14 +179,60 @@ require_once __DIR__ . '/includes/header.php';
                       </a>
                       <div class="text-muted"><?= e($enq['city']) ?> &bull; <?= e(format_inr($enq['asking_price'])) ?></div>
                     </td>
-                    <td class="small"><?= e(ucwords(str_replace('_', ' ', (string)$enq['enquiry_type']))) ?></td>
                     <td class="small">
-                      <?= e($enq['assigned_broker_name'] ?? 'Pending Admin Assignment') ?>
+                      <div class="fw-semibold"><?= e(ucwords(str_replace('_', ' ', (string)$enq['enquiry_type']))) ?></div>
+                      <?php if (!empty($enq['site_visits']) && is_array($enq['site_visits'])): ?>
+                        <?php foreach ($enq['site_visits'] as $sv): ?>
+                          <?php
+                            $svStatus = (string)($sv['status'] ?? 'requested');
+                            $svBadge = match ($svStatus) {
+                              'approved', 'rescheduled', 'confirmed', 'completed' => 'text-bg-success',
+                              'rejected', 'cancelled' => 'text-bg-danger',
+                              default => 'text-bg-warning text-dark',
+                            };
+                          ?>
+                          <div class="mt-2 p-2 rounded bg-light border">
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                              <span class="badge <?= $svBadge ?>"><?= e(strtoupper(str_replace('_', ' ', $svStatus))) ?></span>
+                              <span class="text-muted"><?= e(date('d M Y, h:i A', strtotime((string)($sv['approved_date'] ?? $sv['scheduled_at'] ?? $sv['requested_date'] ?? 'now')))) ?></span>
+                            </div>
+                            <?php if (!empty($sv['admin_notes'])): ?>
+                              <div class="text-muted mt-1">Admin Note: <?= e((string)$sv['admin_notes']) ?></div>
+                            <?php endif; ?>
+                            <?php if (!empty($sv['exact_location_released']) && !empty($sv['approved_location']) && is_array($sv['approved_location'])): ?>
+                              <div class="text-success fw-semibold mt-1">
+                                <i class="bi bi-geo-alt-fill me-1" aria-hidden="true"></i>Exact Location Released:
+                                <?= e((string)($sv['approved_location']['exact_address'] ?? '')) ?>
+                                <?php if (!empty($sv['approved_location']['exact_plot_number'])): ?>
+                                  (Plot <?= e((string)$sv['approved_location']['exact_plot_number']) ?>)
+                                <?php endif; ?>
+                              </div>
+                            <?php elseif (in_array($svStatus, ['requested', 'scheduled'], true)): ?>
+                              <div class="text-muted mt-1"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Exact address &amp; plot locked until Admin approves visit.</div>
+                            <?php endif; ?>
+                          </div>
+                        <?php endforeach; ?>
+                      <?php endif; ?>
+                    </td>
+                    <td class="small">
+                      <?= e($enq['assigned_broker_name'] ?? 'Pending Admin Review & Assignment') ?>
                       <?php if (!empty($enq['assigned_broker_phone'])): ?>
                         <div class="text-muted"><?= e($enq['assigned_broker_phone']) ?></div>
                       <?php endif; ?>
                     </td>
-                    <td><span class="badge bg-navy"><?= e(strtoupper(str_replace('_', ' ', (string)$enq['lead_status']))) ?></span></td>
+                    <td>
+                      <?php
+                        $leadStatus = (string)($enq['lead_status'] ?? 'new_admin_review');
+                        $leadBadge = match ($leadStatus) {
+                          'new_admin_review' => 'bg-warning text-dark',
+                          'assigned', 'contacted', 'visit_scheduled', 'visit_completed', 'negotiating' => 'bg-primary',
+                          'won', 'converted' => 'bg-success',
+                          'lost', 'duplicate' => 'bg-secondary',
+                          default => 'bg-navy',
+                        };
+                      ?>
+                      <span class="badge <?= $leadBadge ?>"><?= e(strtoupper(str_replace('_', ' ', $leadStatus))) ?></span>
+                    </td>
                     <td class="small text-muted"><?= e(date('d M Y', strtotime((string)$enq['created_at']))) ?></td>
                   </tr>
                 <?php endforeach; ?>

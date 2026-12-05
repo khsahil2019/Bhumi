@@ -178,8 +178,11 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
       final res = await widget.api.post('/enquiries', payload) as Map<String, dynamic>;
       final leadCode = (res['lead'] as Map<String, dynamic>)['lead_code'];
       if (mounted) {
+        final note = type == 'schedule_site_visit'
+            ? '$label submitted for Admin approval! Lead ID: $leadCode. Exact location unlocks after visit approval.'
+            : '$label received for Admin review! Lead ID: $leadCode.';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$label submitted! Lead ID: $leadCode')),
+          SnackBar(content: Text(note)),
         );
       }
     } catch (e) {

@@ -288,4 +288,38 @@ router.delete('/sessions/:id', authenticate, async (req, res, next) => {
   }
 });
 
+router.get('/consents', authenticate, async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT id, purpose, policy_version, consented_at, withdrawn_at
+         FROM public.consents
+        WHERE user_id = $1
+        ORDER BY consented_at DESC`,
+      [req.actor!.userId]
+    );
+    res.json({ success: true, data: result.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post(
+  '/consents/withdraw',
+  authenticate,
+  validateBody(z.object({ id: z.string().uuid() })),
+  async (req, res, next) => {
+    try {
+      const upd = await query(
+        `UPDATE public.consents SET withdrawn_at = now()
+          WHERE id = $1 AND user_id = $2 AND withdrawn_at IS NULL
+          RETURNING *`,
+        [req.body.id, req.actor!.userId]
+      );
+      res.json({ success: true, data: upd.rows[0] || null });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 export default router;

@@ -121,6 +121,12 @@ export async function registerBuyer(input: {
       [user.id]
     );
 
+    await client.query(
+      `INSERT INTO public.consents (user_id, purpose, policy_version)
+       VALUES ($1, 'buyer_registration_and_communication', '2025.1')`,
+      [user.id]
+    );
+
     await notifyAllAdmins(
       {
         title: 'New Buyer Registered',

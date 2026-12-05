@@ -84,6 +84,12 @@ router.post(
           await client.query(`UPDATE public.brokers SET kyc_status = 'pending' WHERE user_id = $1`, [req.actor!.userId]);
         }
 
+        await client.query(
+          `INSERT INTO public.consents (user_id, purpose, policy_version)
+           VALUES ($1, $2, '2025.1')`,
+          [req.actor!.userId, `kyc_${parsed.data.documentType}`]
+        );
+
         await writeAuditLog(
           {
             actorUserId: req.actor!.userId,

@@ -255,26 +255,42 @@ class _EarningsAndReferralsScreenState extends State<EarningsAndReferralsScreen>
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: BrokerTheme.navy)),
               const SizedBox(height: 8),
               ...referrals.map(
-                (r) => Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: BrokerTheme.goldSoft,
-                      child: Text('L${r['referral_level']}',
-                          style: const TextStyle(fontWeight: FontWeight.w800, color: BrokerTheme.navy)),
+                (r) {
+                  final refMap = r as Map<String, dynamic>;
+                  final refLevel = (refMap['referral_level'] ?? 2) == 2 ? '1' : '2';
+                  final refStatus = (refMap['status'] ?? 'pending').toString();
+                  final holdReason = refMap['hold_reason']?.toString();
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: BrokerTheme.goldSoft,
+                        child: Text('L$refLevel',
+                            style: const TextStyle(fontWeight: FontWeight.w800, color: BrokerTheme.navy)),
+                      ),
+                      title: Text('From ${refMap['source_broker_name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${refMap['transaction_code']} • Status: ${refStatus.replaceAll('_', ' ').toUpperCase()}'),
+                          if (holdReason != null && holdReason.trim().isNotEmpty)
+                            Text('Note: $holdReason', style: const TextStyle(fontSize: 11.5, color: BrokerTheme.crimson)),
+                        ],
+                      ),
+                      trailing: Text(
+                        formatINR(refMap['net_amount']),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: refStatus == 'on_hold' ? BrokerTheme.amber : BrokerTheme.navy,
+                        ),
+                      ),
                     ),
-                    title: Text('From ${r['source_broker_name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(r['transaction_code'].toString()),
-                    trailing: Text(
-                      formatINR(r['net_amount']),
-                      style: const TextStyle(fontWeight: FontWeight.w900, color: BrokerTheme.navy),
-                    ),
-                  ),
-                ),
+                  );
+                },
               ),
             ],
           ] else if (_section == 1) ...[
-            const Text('3-Level Referral Hierarchy (Admin Approved)',
+            const Text('2-Level Referral Hierarchy (Admin Approved)',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: BrokerTheme.navy)),
             const SizedBox(height: 8),
             ...upline.map(
@@ -305,7 +321,7 @@ class _EarningsAndReferralsScreenState extends State<EarningsAndReferralsScreen>
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: BrokerTheme.goldBright,
-                      child: Text('L${d['earning_level']}',
+                      child: Text('L${(d['earning_level'] ?? 2) == 2 ? '1' : '2'}',
                           style: const TextStyle(color: BrokerTheme.navyDeep, fontWeight: FontWeight.w900)),
                     ),
                     title: Text(d['full_name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),

@@ -5,7 +5,7 @@ import { query, withTransaction } from '../../db/pool';
 import { authenticate, requireAnyAdmin, requireRoles } from '../../middleware/auth';
 import { validateBody } from '../../middleware/validate';
 import { writeAuditLog } from '../../middleware/audit';
-import { ConflictError } from '../../utils/errors';
+import { BadRequestError, ConflictError } from '../../utils/errors';
 
 const router = Router();
 router.use(authenticate, requireAnyAdmin);
@@ -161,6 +161,81 @@ router.post(
         return { ...admRes.rows[0], email: u.email, fullName: b.fullName };
       });
       res.status(201).json({ success: true, data: created });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get('/settings', async (_req, res, next) => {
+  try {
+    const resSet = await query(`SELECT * FROM public.platform_settings WHERE id = 1`);
+    res.json({ success: true, data: resSet.rows[0] || null });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch(
+  '/settings',
+  requireRoles('super_admin', 'finance_manager'),
+  validateBody(
+    z.object({
+      defaultDirectBrokerPct: z.number().min(0).max(100),
+      defaultAdminSharePct: z.number().min(0).max(100),
+      defaultLevel1ReferralPct: z.number().min(0).max(100),
+      defaultLevel2ReferralPct: z.number().min(0).max(100),
+      defaultTdsPct: z.number().min(0).max(100).default(5),
+      expenseTreatment: z.enum(['deduct_before_distribution', 'company_account']),
+      payoutTiming: z.enum(['after_admin_approval', 'after_registration_and_payment', 'after_full_owner_settlement']),
+      reason: z.string().min(3).default('Commercial settings update'),
+    })
+  ),
+  async (req, res, next) => {
+    try {
+      const b = req.body;
+      const sum =
+        b.defaultDirectBrokerPct +
+        b.defaultAdminSharePct +
+        b.defaultLevel1ReferralPct +
+        b.defaultLevel2ReferralPct;
+      if (sum > 100.001) {
+        throw new BadRequestError('Total proposed distribution percentages cannot exceed 100%');
+      }
+      const prev = await query(`SELECT * FROM public.platform_settings WHERE id = 1`);
+      const upd = await query(
+        `UPDATE public.platform_settings
+            SET default_direct_broker_pct = $1,
+                default_admin_share_pct = $2,
+                default_level1_referral_pct = $3,
+                default_level2_referral_pct = $4,
+                default_tds_pct = $5,
+                expense_treatment = $6,
+                payout_timing = $7,
+                updated_by = $8
+          WHERE id = 1 RETURNING *`,
+        [
+          b.defaultDirectBrokerPct,
+          b.defaultAdminSharePct,
+          b.defaultLevel1ReferralPct,
+          b.defaultLevel2ReferralPct,
+          b.defaultTdsPct,
+          b.expenseTreatment,
+          b.payoutTiming,
+          req.actor!.userId,
+        ]
+      );
+      await writeAuditLog({
+        actorUserId: req.actor!.userId,
+        actorRole: req.actor!.role,
+        action: 'PLATFORM_COMMERCIAL_SETTINGS_UPDATED',
+        entityType: 'platform_settings',
+        entityId: undefined,
+        previousValues: prev.rows[0] || null,
+        newValues: upd.rows[0],
+        reason: b.reason,
+      });
+      res.json({ success: true, data: upd.rows[0] });
     } catch (err) {
       next(err);
     }

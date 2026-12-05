@@ -15,11 +15,13 @@ let cachedData = {
   referrals: [],
   ranks: [],
   leads: [],
+  visits: [],
   bookings: [],
   transactions: [],
   commissions: [],
   gifts: [],
   kyc: [],
+  settings: null,
 };
 
 function showToast(message, variant = 'primary') {
@@ -41,10 +43,14 @@ function statusBadge(status) {
     verified: ['success', 'bi-patch-check'],
     paid: ['success', 'bi-cash-stack'],
     delivered: ['success', 'bi-gift'],
+    assigned: ['info', 'bi-person-check'],
+    rescheduled: ['info', 'bi-calendar-event'],
     registry_completion: ['success', 'bi-check2-all'],
     commission_payout: ['success', 'bi-cash'],
     pending_verification: ['warning', 'bi-hourglass-split'],
     pending_approval: ['warning', 'bi-hourglass-split'],
+    new_admin_review: ['warning', 'bi-inbox'],
+    on_hold: ['warning', 'bi-pause-circle'],
     pending: ['warning', 'bi-clock'],
     requested: ['warning', 'bi-envelope-exclamation'],
     reserved: ['info', 'bi-bookmark-check'],
@@ -97,12 +103,14 @@ async function loadAllData() {
       refRes,
       rankRes,
       leadRes,
+      visitRes,
       bkgRes,
       txnRes,
       commRes,
       giftRes,
       kycRes,
       auditRes,
+      settingsRes,
     ] = await Promise.allSettled([
       apiRequest('/admin/dashboard'),
       apiRequest('/notifications'),
@@ -112,12 +120,14 @@ async function loadAllData() {
       apiRequest('/brokers/referrals/admin'),
       apiRequest('/brokers/ranks'),
       apiRequest('/leads/admin'),
+      apiRequest('/leads/admin/visits'),
       apiRequest('/bookings'),
       apiRequest('/transactions'),
       apiRequest('/commissions/admin'),
       apiRequest('/brokers/gifts'),
       apiRequest('/kyc/admin'),
       apiRequest('/admin/audit-logs?limit=40'),
+      apiRequest('/admin/settings'),
     ]);
 
     if (dashRes.status === 'fulfilled') {
@@ -152,6 +162,10 @@ async function loadAllData() {
       cachedData.leads = leadRes.value.data;
       renderLeads();
     }
+    if (visitRes.status === 'fulfilled') {
+      cachedData.visits = visitRes.value.data;
+      renderVisits();
+    }
     if (bkgRes.status === 'fulfilled') {
       cachedData.bookings = bkgRes.value.data;
       renderBookings();
@@ -174,6 +188,10 @@ async function loadAllData() {
     }
     if (auditRes.status === 'fulfilled') {
       renderAuditLogs(auditRes.value.data);
+    }
+    if (settingsRes.status === 'fulfilled' && settingsRes.value.data) {
+      cachedData.settings = settingsRes.value.data;
+      populateCommercialSettings(settingsRes.value.data);
     }
 
     updateSidebarBadgesAndActionQueue();
@@ -370,6 +388,7 @@ function renderProperties() {
             <button type="button" class="btn btn-outline-primary btn-prop-pricing" data-id="${p.id}">Price/Rule</button>
             <button type="button" class="btn btn-outline-secondary btn-prop-history" data-id="${p.id}">History</button>
             <button type="button" class="btn btn-outline-dark btn-prop-assign" data-id="${p.id}">Assign</button>
+            <button type="button" class="btn btn-outline-warning btn-prop-owner-grant" data-id="${p.id}">Owner Access</button>
           </div>
         </td>
       </tr>`
@@ -488,7 +507,8 @@ function renderLeads() {
         <td class="fw-semibold text-navy">${escHtml(l.lead_code)}</td>
         <td class="small">${escHtml(l.buyer_name)}<div class="text-muted">${escHtml(l.buyer_phone)}</div></td>
         <td class="small">${escHtml(l.property_code)} - ${escHtml(l.property_title)}</td>
-        <td class="small">${escHtml(l.broker_name || 'Unassigned')}</td>
+        <td><span class="badge text-bg-light border">${escHtml((l.source || 'buyer_enquiry').replaceAll('_', ' '))}</span></td>
+        <td class="small">${escHtml(l.broker_name || 'Unassigned (Admin Review)')}</td>
         <td>${statusBadge(l.status)}</td>
         <td>
           <select class="form-select form-select-sm lead-assign-select" data-lead-id="${l.id}" aria-label="Assign broker for ${escHtml(l.lead_code)}">
@@ -501,7 +521,43 @@ function renderLeads() {
         </td>
       </tr>`
     )
-    .join('');
+    .join('') || '<tr><td colspan="7" class="text-center text-muted py-3">No leads recorded yet.</td></tr>';
+}
+
+function renderVisits() {
+  const tbody = document.getElementById('visits-table-body');
+  if (!tbody) return;
+  const list = cachedData.visits.filter(matchesSearch);
+  tbody.innerHTML = list
+    .map(
+      (v) => `
+      <tr>
+        <td class="small fw-semibold">${escHtml(v.property_code)} - ${escHtml(v.property_title)}</td>
+        <td class="small">${escHtml(v.lead_code)} &bull; ${escHtml(v.buyer_name)}<div class="text-muted">${escHtml(v.buyer_phone)}</div></td>
+        <td class="small">${escHtml(v.broker_name || 'Pending Assignment')}</td>
+        <td class="small text-nowrap">${new Date(v.requested_date || v.scheduled_at).toLocaleString()}</td>
+        <td>${v.exact_location_released ? '<span class="badge text-bg-success">Released</span>' : '<span class="badge text-bg-secondary">Locked</span>'}</td>
+        <td>${statusBadge(v.status)}</td>
+        <td>
+          <div class="btn-group btn-group-sm">
+            ${v.status === 'requested' ? `<button type="button" class="btn btn-success btn-visit-review" data-id="${v.id}" data-status="approved">Approve &amp; Release</button>` : ''}
+            ${['requested', 'approved', 'scheduled'].includes(v.status) ? `<button type="button" class="btn btn-outline-primary btn-visit-reschedule" data-id="${v.id}">Reschedule</button>` : ''}
+            ${v.status === 'requested' ? `<button type="button" class="btn btn-outline-danger btn-visit-review" data-id="${v.id}" data-status="rejected">Reject</button>` : ''}
+          </div>
+        </td>
+      </tr>`
+    )
+    .join('') || '<tr><td colspan="7" class="text-center text-muted py-3">No site visit requests yet.</td></tr>';
+}
+
+function populateCommercialSettings(s) {
+  if (!s) return;
+  document.getElementById('cs-direct').value = s.default_direct_broker_pct ?? 50;
+  document.getElementById('cs-admin').value = s.default_admin_share_pct ?? 40;
+  document.getElementById('cs-l1').value = s.default_level1_referral_pct ?? 5;
+  document.getElementById('cs-l2').value = s.default_level2_referral_pct ?? 5;
+  document.getElementById('cs-expense').value = s.expense_treatment || 'deduct_before_distribution';
+  document.getElementById('cs-payout').value = s.payout_timing || 'after_full_owner_settlement';
 }
 
 function renderBookings() {
@@ -544,7 +600,7 @@ function renderTransactions() {
         <td>
           ${t.stage === 'admin_verification' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-txn-stage" data-id="${t.id}" data-stage="token_payment_confirmation">Confirm Token</button>` : ''}
           ${t.stage === 'token_payment_confirmation' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-txn-stage" data-id="${t.id}" data-stage="agreement_processing">Agreement</button>` : ''}
-          ${t.stage === 'agreement_processing' ? `<button type="button" class="btn btn-sm btn-success btn-txn-stage" data-id="${t.id}" data-stage="registry_completion" data-evidence="true">Verify &amp; Complete</button>` : ''}
+          ${t.stage === 'agreement_processing' ? `<button type="button" class="btn btn-sm btn-success btn-open-complete-deal" data-id="${t.id}">Verify &amp; Complete</button>` : ''}
         </td>
       </tr>`
     )
@@ -661,6 +717,8 @@ function populateBrokerDropdowns() {
     .map((b) => `<option value="${b.id}">${escHtml(b.full_name)} (${escHtml(b.broker_code)})</option>`)
     .join('');
   document.getElementById('ab-broker').innerHTML = opts;
+  const ogBroker = document.getElementById('og-broker');
+  if (ogBroker) ogBroker.innerHTML = opts;
   document.getElementById('b-ref').innerHTML = '<option value="">-- No Referrer (Direct) --</option>' + opts;
   document.getElementById('r-parent').innerHTML = opts;
   document.getElementById('r-child').innerHTML = cachedData.brokers
@@ -918,6 +976,8 @@ document.getElementById('form-pricing-commission').addEventListener('submit', as
         publicDisplayPrice: Number(fd.get('publicDisplayPrice')),
         brokerBasePrice: Number(fd.get('brokerBasePrice')),
         minAcceptablePrice: Number(fd.get('minAcceptablePrice')),
+        ownerBrokerageAmount: Number(fd.get('ownerBrokerageAmount') || 0),
+        brokerageTreatment: fd.get('brokerageTreatment') || 'separate_from_margin',
         reason: fd.get('reason'),
         commissionRule: {
           name: 'Admin Configured Rule',
@@ -1061,6 +1121,44 @@ document.getElementById('main-content').addEventListener('click', async (e) => {
     } else if (btn.classList.contains('btn-prop-assign')) {
       document.getElementById('ab-prop-id').value = btn.dataset.id;
       openDialog('dlg-assign-broker');
+    } else if (btn.classList.contains('btn-prop-owner-grant')) {
+      document.getElementById('og-prop-id').value = btn.dataset.id;
+      await refreshOwnerGrantsModal(btn.dataset.id);
+      openDialog('dlg-owner-grant');
+    } else if (btn.classList.contains('btn-revoke-owner-grant')) {
+      await apiRequest(`/properties/admin/${btn.dataset.propId}/owner-grants/${btn.dataset.grantId}/revoke`, { method: 'POST' });
+      showToast('Owner access revoked immediately', 'warning');
+      await refreshOwnerGrantsModal(btn.dataset.propId);
+      loadAllData();
+    } else if (btn.classList.contains('btn-visit-review')) {
+      await apiRequest(`/leads/admin/visits/${btn.dataset.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: btn.dataset.status,
+          adminNotes: btn.dataset.status === 'rejected' ? 'Rejected by Admin' : 'Approved by Admin & exact location released',
+        }),
+      });
+      showToast(`Site visit ${btn.dataset.status}`, 'success');
+      loadAllData();
+    } else if (btn.classList.contains('btn-visit-reschedule')) {
+      const nextDate = prompt('Enter new ISO/date-time (e.g., 2026-12-12T11:00:00Z):', new Date(Date.now() + 86400000 * 2).toISOString());
+      if (!nextDate) return;
+      await apiRequest(`/leads/admin/visits/${btn.dataset.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'rescheduled', approvedDate: new Date(nextDate).toISOString(), adminNotes: 'Rescheduled by Admin' }),
+      });
+      showToast('Site visit rescheduled & exact location released', 'success');
+      loadAllData();
+    } else if (btn.classList.contains('btn-open-complete-deal')) {
+      document.getElementById('cd-txn-id').value = btn.dataset.id;
+      openDialog('dlg-complete-deal');
+    } else if (btn.classList.contains('btn-ref-reward-status')) {
+      await apiRequest(`/commissions/admin/referrals/${btn.dataset.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: btn.dataset.status, reason: `Admin updated to ${btn.dataset.status}` }),
+      });
+      showToast(`Referral reward ${btn.dataset.status}`, 'success');
+      loadAllData();
     } else if (btn.classList.contains('btn-brk-status')) {
       await apiRequest(`/brokers/admin/${btn.dataset.id}/status`, {
         method: 'PATCH',
@@ -1100,16 +1198,28 @@ document.getElementById('main-content').addEventListener('click', async (e) => {
       const c = cachedData.commissions.find((x) => x.id === btn.dataset.id);
       if (c) {
         const b = c.calculation_breakdown || {};
+        const refRows = (c.referral_rewards || []).map((rr) => `
+          <div class="list-group-item d-flex justify-content-between align-items-center">
+            <span>Tier ${rr.referral_level === 2 ? '1' : '2'} Ref (${escHtml(rr.beneficiary_name)}) ${statusBadge(rr.status)}</span>
+            <div class="d-flex align-items-center gap-2">
+              <strong>${formatINR(rr.net_amount)}</strong>
+              ${rr.status === 'on_hold' ? `<button type="button" class="btn btn-sm btn-outline-success py-0 btn-ref-reward-status" data-id="${rr.id}" data-status="approved">Release</button>` : ''}
+            </div>
+          </div>`).join('');
         document.getElementById('comm-breakdown-body').innerHTML = `
           <div class="list-group list-group-flush small">
             <div class="list-group-item d-flex justify-content-between"><span>Actual Closing Price</span><strong>${formatINR(c.closing_price)}</strong></div>
-            <div class="list-group-item d-flex justify-content-between"><span>Broker Base Price</span><strong>${formatINR(c.broker_base_price)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>Owner Net / Base Price</span><strong>${formatINR(c.broker_base_price)}</strong></div>
             <div class="list-group-item d-flex justify-content-between"><span>1. Gross Price Difference</span><strong>${formatINR(c.gross_price_difference)}</strong></div>
-            <div class="list-group-item d-flex justify-content-between"><span>2. Eligible Commission Pool (${escHtml(b.matchedSlab?.rate_pct ?? '-')}% slab)</span><strong>${formatINR(c.commission_pool)}</strong></div>
-            <div class="list-group-item d-flex justify-content-between"><span>3. Direct Broker Gross + Rank Bonus</span><strong>${formatINR(Number(c.direct_broker_gross) + Number(c.rank_bonus_amount || 0))}</strong></div>
-            <div class="list-group-item d-flex justify-content-between"><span>4. Referral Rewards (Level 2 + Level 3)</span><strong>${formatINR(c.referral_rewards_total)}</strong></div>
-            <div class="list-group-item d-flex justify-content-between"><span>5. Company Revenue / Reserve</span><strong>${formatINR(c.company_revenue)}</strong></div>
-            <div class="list-group-item d-flex justify-content-between text-danger"><span>6. Taxes (TDS)</span><strong>-${formatINR(c.tax_deduction_tds)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>2. Approved Expenses Deducted</span><strong>-${formatINR(c.approved_expenses || 0)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>3. Distributable Pool (${escHtml(b.matchedSlab?.rate_pct ?? '100')}% slab)</span><strong>${formatINR(c.commission_pool)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>4. Direct Broker Gross + Rank Bonus</span><strong>${formatINR(Number(c.direct_broker_gross) + Number(c.rank_bonus_amount || 0))}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>5. Referral Rewards (Level 1 + Level 2)</span><strong>${formatINR(c.referral_rewards_total)}</strong></div>
+            ${refRows}
+            <div class="list-group-item d-flex justify-content-between"><span>6. Admin Share</span><strong>${formatINR(c.company_revenue)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>7. Unallocated Reserve</span><strong>${formatINR(c.unallocated_reserve || 0)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between"><span>Separate Owner Brokerage (${escHtml(b.brokerageTreatment || 'separate')})</span><strong>${formatINR(c.owner_brokerage_amount || 0)}</strong></div>
+            <div class="list-group-item d-flex justify-content-between text-danger"><span>Taxes (TDS)</span><strong>-${formatINR(c.tax_deduction_tds)}</strong></div>
             <div class="list-group-item d-flex justify-content-between bg-light fw-bold text-navy"><span>Direct Broker Net Payable</span><span>${formatINR(c.direct_broker_net_payable)}</span></div>
           </div>`;
         openDialog('dlg-comm-breakdown');
@@ -1145,6 +1255,106 @@ document.getElementById('main-content').addEventListener('click', async (e) => {
       showToast(`KYC marked ${btn.dataset.status}`, 'success');
       loadAllData();
     }
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+});
+
+document.getElementById('form-owner-grant')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const propId = fd.get('propertyId');
+  const fieldsAllowed = [];
+  if (fd.get('f_name') === 'on') fieldsAllowed.push('full_name');
+  if (fd.get('f_phone') === 'on') fieldsAllowed.push('phone');
+  if (fd.get('f_email') === 'on') fieldsAllowed.push('email');
+  if (!fieldsAllowed.length) fieldsAllowed.push('full_name');
+  const hrs = Number(fd.get('expiresInHours') || 0);
+  try {
+    await apiRequest(`/properties/admin/${propId}/owner-grants`, {
+      method: 'POST',
+      body: JSON.stringify({
+        brokerId: fd.get('brokerId'),
+        fieldsAllowed,
+        ...(hrs > 0 ? { expiresInHours: hrs } : {}),
+        reason: fd.get('reason') || 'Authorized owner permission',
+      }),
+    });
+    showToast('Time-bound owner access granted & logged', 'success');
+    await refreshOwnerGrantsModal(propId);
+    loadAllData();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+});
+
+async function refreshOwnerGrantsModal(propId) {
+  const el = document.getElementById('owner-grants-list');
+  if (!el) return;
+  try {
+    const res = await apiRequest(`/properties/admin/${propId}/owner-grants`);
+    const rows = res.data || [];
+    el.innerHTML = rows.length
+      ? rows.map((g) => `
+          <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+            <div>
+              <strong>${escHtml(g.broker_name)} (${escHtml(g.broker_code)})</strong>
+              <div class="text-muted">Fields: ${(g.fields_allowed || []).join(', ')} ${g.expires_at ? `&bull; Exp: ${new Date(g.expires_at).toLocaleString()}` : ''}</div>
+              ${g.revoked_at ? '<span class="badge text-bg-danger">Revoked</span>' : '<span class="badge text-bg-success">Active</span>'}
+            </div>
+            ${!g.revoked_at ? `<button type="button" class="btn btn-sm btn-outline-danger btn-revoke-owner-grant" data-prop-id="${propId}" data-grant-id="${g.id}">Revoke</button>` : ''}
+          </div>`).join('')
+      : '<p class="text-muted mb-0">No owner access grants yet (owner PII is hidden by default).</p>';
+  } catch (err) {
+    el.innerHTML = `<p class="text-danger mb-0">${escHtml(err.message)}</p>`;
+  }
+}
+
+document.getElementById('form-complete-deal')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const txnId = fd.get('transactionId');
+  const ovrRaw = String(fd.get('manualCommissionOverride') || '').trim();
+  try {
+    await apiRequest(`/transactions/${txnId}/stage`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        stage: 'registry_completion',
+        evidenceVerified: true,
+        approvedExpenses: Number(fd.get('approvedExpenses') || 0),
+        ...(ovrRaw !== '' ? {
+          manualCommissionOverride: Number(ovrRaw),
+          manualOverrideReason: String(fd.get('manualOverrideReason') || 'Admin override'),
+        } : {}),
+        reason: String(fd.get('manualOverrideReason') || 'Deal verified and completed by Admin'),
+      }),
+    });
+    closeAllDialogs();
+    showToast('Deal verified, commission ledger & referral tiers generated', 'success');
+    loadAllData();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
+});
+
+document.getElementById('form-commercial-settings')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  try {
+    await apiRequest('/admin/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        defaultDirectBrokerPct: Number(fd.get('defaultDirectBrokerPct')),
+        defaultAdminSharePct: Number(fd.get('defaultAdminSharePct')),
+        defaultLevel1ReferralPct: Number(fd.get('defaultLevel1ReferralPct')),
+        defaultLevel2ReferralPct: Number(fd.get('defaultLevel2ReferralPct')),
+        expenseTreatment: fd.get('expenseTreatment'),
+        payoutTiming: fd.get('payoutTiming'),
+        reason: fd.get('reason') || 'Admin commercial update',
+      }),
+    });
+    showToast('Commercial settings saved & audited', 'success');
+    loadAllData();
   } catch (err) {
     showToast(err.message, 'danger');
   }
