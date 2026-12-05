@@ -44,8 +44,8 @@ export async function issueOtp(params: {
     target: params.target,
     purpose: params.purpose,
     expiresAt,
-    // Exposed only in non-production environments for automated testing and local demo
-    ...(env.nodeEnv !== 'production' ? { devOtp: code } : {}),
+    // Exposed only when OTP_DEMO_CODE is explicitly active for MVP/demo testing
+    ...(env.otpDemoCode ? { devOtp: code } : {}),
   };
 }
 

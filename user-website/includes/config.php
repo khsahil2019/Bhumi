@@ -11,8 +11,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-define('PN_API_BASE', getenv('PN_API_BASE') ?: 'http://127.0.0.1:4000/api/v1');
-define('PN_ADMIN_URL', getenv('PN_ADMIN_URL') ?: 'http://127.0.0.1:4000/admin');
+define('PN_API_BASE', $_SERVER['PN_API_BASE'] ?? (getenv('PN_API_BASE') ?: 'http://127.0.0.1:4000/api/v1'));
+define('PN_ADMIN_URL', $_SERVER['PN_ADMIN_URL'] ?? (getenv('PN_ADMIN_URL') ?: 'http://127.0.0.1:4000/admin'));
 
 function e(?string $value): string
 {

@@ -24,5 +24,5 @@ export const env = {
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   storageMode: process.env.STORAGE_MODE || 'local',
   localUploadDir: path.resolve(process.cwd(), process.env.LOCAL_UPLOAD_DIR || './uploads'),
-  otpDemoCode: process.env.OTP_DEMO_CODE || '123456',
+  otpDemoCode: process.env.OTP_DEMO_CODE ?? (process.env.NODE_ENV === 'production' ? '' : '123456'),
 };

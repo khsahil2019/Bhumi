@@ -6,7 +6,7 @@ export function sha256(value: string): string {
 }
 
 export function generateOtpCode(): string {
-  if (env.nodeEnv !== 'production' && env.otpDemoCode) {
+  if (env.otpDemoCode) {
     return env.otpDemoCode;
   }
   const num = crypto.randomInt(100000, 999999);
